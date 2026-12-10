@@ -1,0 +1,35 @@
+server:
+  port: 8081
+  # Location / URLs construites avec les en-têtes X-Forwarded-* envoyés par Kong
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: commande-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5440/commandes_db}
+    username: ${DB_USER:ecommerce}
+    password: ${DB_PASSWORD:ecommerce}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+# Secret partagé avec Kong : prouve que les en-têtes d'identité viennent de la gateway
+gateway:
+  shared-secret: ${GATEWAY_SHARED_SECRET:dev-gateway-secret-change-me}
+
+# Monitoring : /actuator/prometheus est lu par Prometheus sur le réseau Docker interne
+# (le port du service n'est pas publié et Kong ne route que /api/**)
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      # Histogrammes pour calculer les percentiles de latence (p95, p99) dans Grafana
+      percentiles-histogram:
+        http.server.requests: true
