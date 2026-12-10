@@ -1,0 +1,29 @@
+<header class="topbar">
+  <a routerLink="/" class="brand">🛒 E-Shop</a>
+  <nav>
+    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Catalogue</a>
+    @if (!auth.isAdmin()) {
+      <a routerLink="/panier" routerLinkActive="active">Panier ({{ panier.nbArticles() }})</a>
+    }
+    @if (auth.isClient()) {
+      <a routerLink="/commandes" routerLinkActive="active">Mes commandes</a>
+      <a routerLink="/paiements" routerLinkActive="active">Mes paiements</a>
+    }
+    @if (auth.isAdmin()) {
+      <a routerLink="/admin" routerLinkActive="active">Administration</a>
+    }
+  </nav>
+  <div class="user">
+    @if (auth.authenticated()) {
+      <button class="link" (click)="auth.accountManagement()">👤 {{ auth.username() }}</button>
+      <button class="secondary" (click)="auth.logout()">Déconnexion</button>
+    } @else {
+      <button class="secondary" (click)="auth.register()">Créer un compte</button>
+      <button (click)="auth.login()">Connexion</button>
+    }
+  </div>
+</header>
+
+<main>
+  <router-outlet />
+</main>
