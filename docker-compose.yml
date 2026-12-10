@@ -1,0 +1,148 @@
+name: ecommerce
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ecommerce
+      POSTGRES_PASSWORD: ecommerce
+      POSTGRES_DB: postgres
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5440:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ecommerce"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: ecommerce
+      KC_DB_PASSWORD: ecommerce
+      # L'émetteur (iss) des jetons est toujours http://localhost:8080/realms/ecommerce,
+      # que l'appel vienne du navigateur ou d'un conteneur (keycloak:8080).
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./keycloak/import:/opt/keycloak/data/import:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  commande-service:
+    build: ./backend/commande-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/commandes_db
+      DB_USER: ecommerce
+      DB_PASSWORD: ecommerce
+      # Secret partagé avec Kong (en-tête X-Gateway-Secret)
+      GATEWAY_SHARED_SECRET: dev-gateway-secret-change-me
+    expose:
+      - "8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  paiement-service:
+    build: ./backend/paiement-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/paiements_db
+      DB_USER: ecommerce
+      DB_PASSWORD: ecommerce
+      # Secret partagé avec Kong (en-tête X-Gateway-Secret)
+      GATEWAY_SHARED_SECRET: dev-gateway-secret-change-me
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/ecommerce/protocol/openid-connect/token
+      KEYCLOAK_CLIENT_ID: paiement-service
+      KEYCLOAK_CLIENT_SECRET: paiement-service-secret
+      # Appels vers commande-service via Kong (vérification du jeton + en-têtes d'identité)
+      COMMANDE_SERVICE_URL: http://kong:8000
+    expose:
+      - "8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  kong:
+    image: kong:3.9
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/kong.yml
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+      # Re-résout rapidement les noms des services (évite les 502 après recréation d'un conteneur)
+      KONG_DNS_VALID_TTL: "10"
+      # Port public réel, transmis aux services dans X-Forwarded-Port (en-têtes Location corrects)
+      KONG_PORT_MAPS: "8100:8000"
+      # Le plugin post-function (sandbox Lua) peut charger le décodeur JWT de Kong
+      KONG_UNTRUSTED_LUA_SANDBOX_REQUIRES: kong.plugins.jwt.jwt_parser
+      # Status API : expose /metrics (plugin prometheus) sur le réseau interne uniquement
+      KONG_STATUS_LISTEN: 0.0.0.0:8007
+    volumes:
+      - ./kong/kong.yml:/kong/kong.yml:ro
+    ports:
+      - "8100:8000"
+      - "127.0.0.1:8101:8001"
+    depends_on:
+      - commande-service
+      - paiement-service
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      - kong
+      - keycloak
+
+  # ---------- Monitoring ----------
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      - kong
+      - commande-service
+      - paiement-service
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/ecommerce.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  pgdata:
+  prometheus-data:
+  grafana-data:

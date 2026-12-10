@@ -1,0 +1,162 @@
+{
+  "realm": "ecommerce",
+  "enabled": true,
+  "displayName": "E-Commerce",
+  "sslRequired": "none",
+  "registrationAllowed": true,
+  "loginWithEmailAllowed": true,
+  "resetPasswordAllowed": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "roles": {
+    "realm": [
+      {
+        "name": "offline_access",
+        "description": "${role_offline-access}"
+      },
+      {
+        "name": "uma_authorization",
+        "description": "${role_uma_authorization}"
+      },
+      {
+        "name": "CLIENT",
+        "description": "Client de la boutique"
+      },
+      {
+        "name": "ADMIN",
+        "description": "Administrateur de la boutique"
+      },
+      {
+        "name": "SERVICE",
+        "description": "Appels techniques entre micro-services"
+      },
+      {
+        "name": "default-roles-ecommerce",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "offline_access",
+            "uma_authorization",
+            "CLIENT"
+          ]
+        }
+      }
+    ]
+  },
+  "defaultRole": {
+    "name": "default-roles-ecommerce",
+    "composite": true
+  },
+  "clients": [
+    {
+      "clientId": "ecommerce-frontend",
+      "name": "Front Angular",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "http://localhost:4200",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://localhost:4200/*"
+      ],
+      "webOrigins": [
+        "http://localhost:4200"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:4200/*"
+      }
+    },
+    {
+      "clientId": "paiement-service",
+      "name": "Micro-service paiement (machine to machine)",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "paiement-service-secret",
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "client1",
+      "enabled": true,
+      "email": "client1@ecommerce.local",
+      "emailVerified": true,
+      "firstName": "Client",
+      "lastName": "Un",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "client1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "CLIENT"
+      ]
+    },
+    {
+      "username": "admin",
+      "enabled": true,
+      "email": "admin@ecommerce.local",
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "Boutique",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "admin",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ADMIN"
+      ]
+    },
+    {
+      "username": "service-account-paiement-service",
+      "enabled": true,
+      "serviceAccountClientId": "paiement-service",
+      "realmRoles": [
+        "SERVICE"
+      ]
+    }
+  ],
+  "components": {
+    "org.keycloak.keys.KeyProvider": [
+      {
+        "name": "rsa-ecommerce-fixe",
+        "providerId": "rsa",
+        "subComponents": {},
+        "config": {
+          "priority": [
+            "200"
+          ],
+          "enabled": [
+            "true"
+          ],
+          "active": [
+            "true"
+          ],
+          "algorithm": [
+            "RS256"
+          ],
+          "privateKey": [
+            "MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDFy8YLcekTtGd9eKvhH9Ry5V29ej9anDtWpcEjiwFK8SpHpLqIE4yBqwC88Zq3nJwISDXbeRkzehXeNm0LwU/6ThtfNVgobGZNbxoX5AltqJKWxU9616On5WiqgSX/Wf2vCUeCcBGORz/AAiteJdVCXpNYHlRNfnmH5H7XJ9BZsUkVLD9jW0v961Bg6WHISizzGfARsLyz7PQf743PqBknZNyt9Va380S9xmmt1PVpZuOV8dzFRt/LFX3DeJs/qF2hBJcKSs2Fw+8uYTgO9+4GPEfoRPpV47uin7MPNSeytP3/spCqPWE2V8zYVLjz24szy69/AxM+QXMH2fO44olNAgMBAAECggEAQ2qYhncdY7d2HKiAIPvJ3B18bWQY6ufcO8TERzqORr5bVE77uvy6w8mGt1+8BcAt2I7QOI2WftqqUHKJiVuqyFxN7Q4QDbsgxVzMbn8tjYBK8nOvCuYr5EKHgbICQv4nvryxcG6FNVLokifLI0xO20/D9eFkh4NHpf9GEkyCMcdm95rPJKT57TctuGfYaPfZFOMguxXBsWJEo/XTff2qiO9D9FNoBXLLHE2LEGBWRyF7/9rFSAJEVQU/Bwb7DziFPmhnsqaq0wL0BopThEqIHhYOBuJH+VfpL90JhXmGdQvCWif1hTxm5nALz90AqsgIrL0vzX+PEgEvjtAipy3TGwKBgQD0/yi3CQ+czpfG04MfNtES7gpVH3X32sKJ3pWm4yLcd+C1Vdkc/XU9owIJpYLb9OFK3qXcCJYAi/NAMgGhi+e9CHm14UaueslmNQvXu441X46kYkhSke6N5G4xuCQF5E6tFvnQuYJQVzTW0QCJrPV253wYf/t3FlxoMRoLdjIR5wKBgQDOre0J2JKD8p/TP5lI1WWSge7E+a9O3bdJsADO7AC/QSXPzT6QJIcEk4877U24QL13GSwv1LwNu6hOMcB7fB3F+as/ptw1zqWrVS+OSXnjL4D4UKD6cjd4zPgctHPh9W6Lv51nItTW0He54/PHN7eJ23XhCPNOjM1IrhRlEuBMqwKBgQCKqDp/1OX8JkRqJ90m9lw/rW81m/elDi9Z3hqueBCL3GDV4D9fk+cdujr2ALFeEWrMd9RBAq76ojpKk8KujkLajohrspLRPvbrHIyWTTT/6hQN3v31lVgBAE6JXyEsIHmSptU+Fy+0jpZ+GY2HXdcSs5JdP1mvnX0xDtEhuYQ+8wKBgCudXHZFc7XQj5W+yBQspECklsSOhEY6V6F/OMxx1T6G+vm9MESu0KdQlFtrGomVb+YgM8jsNbsYLM5DhYEJkibjJxZJmhLoxuE/GsgGDWi575d3PGFdlQMzDfDQy9uVNXzcNNU87nleiMV7q0gRI/Q9kcSpZN7gq7l4sukZcKf9AoGBANUtEf9pBCHdGLp0pTqQQylqZbOTZ7LaPF/ecW+GgTPqCMlEJZxAKJrfk/lyVz6c+dMgCfK9pfVEdgQo3ygiy9Hwz3xO76sI2jzO2f9mJpFvpQv0w4LqI1z/XpKDjnDXAvtMUXkXWifXe+XAllXvEXLL/lpu622O2ic5ExvSaEuT"
+          ],
+          "certificate": [
+            "MIIDCTCCAfGgAwIBAgIUH2QVzSNa2O8832NvWddF0suWMDcwDQYJKoZIhvcNAQELBQAwFDESMBAGA1UEAwwJZWNvbW1lcmNlMB4XDTI2MTIxMDEzMTIyNloXDTM2MTIwNzEzMTIyNlowFDESMBAGA1UEAwwJZWNvbW1lcmNlMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxcvGC3HpE7RnfXir4R/UcuVdvXo/Wpw7VqXBI4sBSvEqR6S6iBOMgasAvPGat5ycCEg123kZM3oV3jZtC8FP+k4bXzVYKGxmTW8aF+QJbaiSlsVPetejp+VoqoEl/1n9rwlHgnARjkc/wAIrXiXVQl6TWB5UTX55h+R+1yfQWbFJFSw/Y1tL/etQYOlhyEos8xnwEbC8s+z0H++Nz6gZJ2TcrfVWt/NEvcZprdT1aWbjlfHcxUbfyxV9w3ibP6hdoQSXCkrNhcPvLmE4DvfuBjxH6ET6VeO7op+zDzUnsrT9/7KQqj1hNlfM2FS489uLM8uvfwMTPkFzB9nzuOKJTQIDAQABo1MwUTAdBgNVHQ4EFgQUmA8dl4dxmmJqM6nVzQxgN9RUQXgwHwYDVR0jBBgwFoAUmA8dl4dxmmJqM6nVzQxgN9RUQXgwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAQEAmHmaAYlbv3kTMuKfhp3wMmLCMZ+zgLoN9XgCGlgZLcSpG3Y+wAHWajnm3MImv+q2zZ9mL1wfk99nsbi7rNFS2h7LWC7aHC8jaaigLuNurYZ1ADW8ndGru2wipfNrWPpCz7uYlrSRlzvsZPZy01s7KIl3bdUxy8SZWjbNcWOpp9ZKVUMzgLFqAFCGmDbm2+gSJBnwl2ewsdKYk16CaEMKdzZcrcH+HOSUhaFNEdJgWEdC9yZGD32JbZl9QBZVyQViybyrTeGl/LQ4mkc1HgkB0ZAsDxhZWJs/O5Aznzo0/ubVeU8voOFIiH6OrkNCdFKVMSSUoXtULdbrZzEhf5l/pA=="
+          ]
+        }
+      }
+    ]
+  }
+}
