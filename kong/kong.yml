@@ -1,0 +1,115 @@
+_format_version: "3.0"
+_transform: true
+
+# ---------------------------------------------------------------
+# Services exposés derrière la gateway (Kong OSS, mode DB-less)
+# ---------------------------------------------------------------
+services:
+  - name: commande-service
+    url: http://commande-service:8081
+    routes:
+      - name: commandes-route
+        paths: ["/api/commandes"]
+        strip_path: false
+
+  - name: paiement-service
+    url: http://paiement-service:8082
+    routes:
+      - name: paiements-route
+        paths: ["/api/paiements"]
+        strip_path: false
+
+# ---------------------------------------------------------------
+# Plugins globaux
+# ---------------------------------------------------------------
+plugins:
+  # CORS : autorise le front Angular (le preflight OPTIONS est traité ici, avant le JWT)
+  - name: cors
+    config:
+      origins: ["http://localhost:4200"]
+      methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+      headers: [Authorization, Content-Type, Accept, X-Correlation-ID]
+      exposed_headers: [X-Correlation-ID]
+      credentials: true
+      max_age: 3600
+
+  # Vérification du JWT émis par Keycloak (signature RS256 + expiration).
+  # Le claim "iss" sert à retrouver le consumer et sa clé publique.
+  - name: jwt
+    config:
+      key_claim_name: iss
+      claims_to_verify: [exp]
+      header_names: [authorization]
+      run_on_preflight: false
+
+  - name: rate-limiting
+    config:
+      minute: 120
+      policy: local
+
+  - name: correlation-id
+    config:
+      header_name: X-Correlation-ID
+      generator: uuid
+      echo_downstream: true
+
+  # Monitoring : compteurs de requêtes par service / code HTTP, latences et volume échangé.
+  # Exposés sur le Status API (kong:8007/metrics, réseau Docker interne), lus par Prometheus.
+  - name: prometheus
+    config:
+      status_code_metrics: true
+      latency_metrics: true
+      bandwidth_metrics: true
+      upstream_health_metrics: true
+
+  # Propagation de l'identité vers les micro-services.
+  # post-function s'exécute APRÈS le plugin jwt : le jeton a déjà été vérifié (signature + exp).
+  #   1. supprime tout en-tête d'identité envoyé par le client (anti-usurpation) ;
+  #   2. décode le jeton et transmet X-User-Id / X-User-Name / X-User-Roles ;
+  #   3. ajoute X-Gateway-Secret : preuve pour le backend que la requête vient de Kong.
+  - name: post-function
+    config:
+      access:
+        - |
+          local jwt_parser = require "kong.plugins.jwt.jwt_parser"
+
+          for _, header in ipairs({ "X-User-Id", "X-User-Name", "X-User-Roles", "X-Gateway-Secret" }) do
+            kong.service.request.clear_header(header)
+          end
+
+          local authorization = kong.request.get_header("authorization") or ""
+          local token = authorization:match("^[Bb]earer%s+(.+)$")
+          if not token then
+            return
+          end
+
+          local jwt, err = jwt_parser:new(token)
+          if err then
+            return kong.response.exit(401, { message = "Bad token" })
+          end
+
+          local claims = jwt.claims
+          local roles = (claims.realm_access and claims.realm_access.roles) or {}
+          kong.service.request.set_header("X-User-Id", claims.sub or "")
+          kong.service.request.set_header("X-User-Name", claims.preferred_username or claims.sub or "")
+          kong.service.request.set_header("X-User-Roles", table.concat(roles, ","))
+          kong.service.request.set_header("X-Gateway-Secret", "dev-gateway-secret-change-me")
+
+# ---------------------------------------------------------------
+# Consumer = l'émetteur Keycloak (realm ecommerce)
+# ---------------------------------------------------------------
+consumers:
+  - username: keycloak-realm-ecommerce
+    jwt_secrets:
+      - key: http://localhost:8080/realms/ecommerce
+        algorithm: RS256
+        rsa_public_key: |
+          -----BEGIN PUBLIC KEY-----
+          MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxcvGC3HpE7RnfXir4R/U
+          cuVdvXo/Wpw7VqXBI4sBSvEqR6S6iBOMgasAvPGat5ycCEg123kZM3oV3jZtC8FP
+          +k4bXzVYKGxmTW8aF+QJbaiSlsVPetejp+VoqoEl/1n9rwlHgnARjkc/wAIrXiXV
+          Ql6TWB5UTX55h+R+1yfQWbFJFSw/Y1tL/etQYOlhyEos8xnwEbC8s+z0H++Nz6gZ
+          J2TcrfVWt/NEvcZprdT1aWbjlfHcxUbfyxV9w3ibP6hdoQSXCkrNhcPvLmE4Dvfu
+          BjxH6ET6VeO7op+zDzUnsrT9/7KQqj1hNlfM2FS489uLM8uvfwMTPkFzB9nzuOKJ
+          TQIDAQAB
+          -----END PUBLIC KEY-----
