@@ -1,0 +1,5 @@
+# Scripts shell : toujours en LF (sinon "bad interpreter" dans les conteneurs Linux)
+mvnw text eol=lf
+*.sh text eol=lf
+# Scripts Windows
+*.cmd text eol=crlf

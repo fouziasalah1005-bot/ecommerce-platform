@@ -1,0 +1,183 @@
+# E-Commerce : Angular + Kong + Keycloak + micro-services Spring Boot
+
+## Architecture
+
+```
+                 ┌──────────────────────────┐
+                 │  Keycloak :8080          │  realm "ecommerce"
+        ┌───────►│  (OIDC / OAuth2)         │◄──────────────┐
+        │ ①login └──────────────────────────┘               │ ⑤ client_credentials
+        │ code+PKCE        ▲ JWKS (clés publiques)          │   (compte de service)
+┌───────┴────────┐         │                         ┌──────┴────────────┐
+│ Angular :4200  │ ② Bearer JWT   ┌─────────────┐ ③  │ paiement-service  │
+│ (keycloak-js)  ├───────────────►│ Kong :8100  ├───►│ :8082             │
+└────────────────┘                │ - JWT RS256 │    └──────┬────────────┘
+                                  │ - CORS      │ ③         │ ⑥ PATCH statut (rôle SERVICE)
+                                  │ - rate limit├───►┌──────▼────────────┐
+                                  │ - corr. id  │    │ commande-service  │
+                                  └─────────────┘    │ :8081             │
+                                                     └───────────────────┘
+                     PostgreSQL :5440  (keycloak, commandes_db, paiements_db)
+```
+
+### Flux d'authentification
+
+1. **Connexion** : Angular (client public `ecommerce-frontend`) redirige vers Keycloak — *Authorization Code Flow + PKCE S256*. Au démarrage, un SSO silencieux (`check-sso`) restaure la session si elle existe.
+2. **Appel API** : l'intercepteur HTTP rafraîchit le jeton si besoin (`updateToken(30)`) et ajoute `Authorization: Bearer <access_token>` à chaque appel vers `http://localhost:8100/api/...`.
+3. **Gateway Kong** (DB-less, `kong/kong.yml`) : traite le preflight CORS, vérifie la **signature RS256** et l'**expiration** du JWT (plugin `jwt`, le claim `iss` désigne le consumer qui porte la clé publique du realm), applique un rate limiting et ajoute un `X-Correlation-ID`. Un jeton absent ou invalide est rejeté en 401 sans atteindre les services.
+   Ensuite, le plugin `post-function` (Lua, exécuté **après** `jwt`) **propage l'identité** :
+   - il **supprime** tout en-tête `X-User-*` / `X-Gateway-Secret` envoyé par le client (anti-usurpation) ;
+   - il décode le jeton et ajoute `X-User-Id` (`sub`), `X-User-Name` (`preferred_username`), `X-User-Roles` (`realm_access.roles`, séparés par des virgules) ;
+   - il ajoute `X-Gateway-Secret`, un secret partagé qui prouve au backend que la requête a traversé Kong.
+
+   L'en-tête `Authorization` est transmis tel quel (utile au *token relay*).
+4. **Services** : les micro-services **ne valident plus le JWT**, ils font confiance aux en-têtes posés par Kong. La sécurité y est découpée en deux temps :
+   - **Authentification — `SecurityFilterChain`** : `GatewayAuthenticationFilter` vérifie `X-Gateway-Secret` (comparaison en temps constant), puis construit l'objet `Authentication` (`PreAuthenticatedAuthenticationToken`) : principal `GatewayUser(id, username)` (`authentication.getName()` = `X-User-Name`), autorités = `X-User-Roles` préfixés `ROLE_`. Secret absent ou faux : les en-têtes sont ignorés et la requête reste anonyme, donc **401**. La chaîne exige seulement d'être authentifié.
+   - **Pourquoi le secret ?** Un en-tête est du texte que n'importe qui peut écrire. Sans ce secret, quiconque joint un service directement (port 8081/8082 en dev local) pourrait envoyer `X-User-Roles: ADMIN`. En production, on ajoute idéalement un réseau privé ou du mTLS entre Kong et les services.
+   - **Autorisation — `@PreAuthorize`** sur chaque méthode de controller (`@EnableMethodSecurity`), avec un bean `@commandeSecurity` pour les règles d'appartenance et un `@PostAuthorize` pour contrôler l'objet renvoyé. Un refus renvoie un 403 au format `application/problem+json`.
+
+   Rôles :
+   - `CLIENT` (`client1`, et tout compte créé via « Créer un compte ») : crée, annule et paie **ses** commandes ;
+   - `ADMIN` (`admin`) : consulte toutes les commandes et tous les paiements, sans pouvoir acheter ni payer ;
+   - `SERVICE` (compte de service `paiement-service`) : lit les commandes et change leur statut, rien d'autre.
+
+   Chaque compte porte un seul rôle.
+5. **Machine-to-machine** : lors d'un paiement, `paiement-service` obtient un jeton auprès de Keycloak via **client_credentials** (client confidentiel `paiement-service`, compte de service avec le rôle `SERVICE`). Le jeton est mis en cache et renouvelé automatiquement.
+6. Ces appels **repassent par Kong** (`COMMANDE_SERVICE_URL` = `http://kong:8000` en Docker, `http://localhost:8100` en local), qui vérifie chaque jeton et pose les en-têtes d'identité. La commande est d'abord lue avec le **jeton de l'utilisateur** (*token relay* : l'en-tête `Authorization` reçu est recopié). commande-service applique alors les droits de ce client et refuse (403) si la commande ne lui appartient pas. Ensuite, avec le jeton technique (rôle `SERVICE`), paiement-service la passe à `PAYEE` (`PATCH /api/commandes/{id}` avec `{"statut":"PAYEE"}`). Un client ne peut donc pas marquer lui-même sa commande comme payée.
+
+> La clé de signature RSA du realm est fixée dans `keycloak/import/realm-ecommerce.json` (clé générée dans `keycloak/keys/`) pour que Kong puisse la connaître à l'avance.
+> **C'est réservé au développement** : en production, ne versionnez jamais une clé privée, et générez une nouvelle clé (puis mettez à jour `kong/kong.yml`).
+
+## Démarrage
+
+Prérequis : Docker Desktop.
+
+```bash
+docker compose up -d --build
+```
+
+| Composant          | URL                                   | Identifiants      |
+|--------------------|---------------------------------------|-------------------|
+| Front Angular      | http://localhost:4200                 |                   |
+| Gateway Kong       | http://localhost:8100/api/...         |                   |
+| Kong Admin API     | http://localhost:8101                 |                   |
+| Keycloak (console) | http://localhost:8080/admin           | admin / admin     |
+| Utilisateur client | (connexion depuis le front)           | client1 / client1 |
+| Utilisateur admin  | (connexion depuis le front)           | admin / admin     |
+
+Le premier démarrage de Keycloak (import du realm) prend environ 30 secondes.
+
+### Développement du front sans Docker
+
+```bash
+docker compose up -d --build postgres keycloak commande-service paiement-service kong
+cd frontend
+npm install
+npm start          # http://localhost:4200
+```
+
+## API (via Kong)
+
+Chaque micro-service expose **une ressource** (nom pluriel), manipulée par les verbes HTTP. Les listes se filtrent par paramètres de requête, et un changement d'état est une modification partielle (`PATCH`) de la ressource, sans verbe dans l'URL.
+
+| Méthode | Route | Autorisation | Réponse |
+|---------|-------|--------------|---------|
+| GET     | `/api/commandes` | `hasRole('ADMIN')` |  200 : toutes les commandes |
+| GET     | `/api/commandes?clientUsername={moi}` | CLIENT, filtre = son identifiant (`#clientUsername == authentication.name`) | 200 : ses commandes |
+| POST    | `/api/commandes` | `hasRole('CLIENT')` | 201 + `Location` |
+| GET     | `/api/commandes/{id}` | `hasAnyRole('ADMIN','SERVICE')` ou CLIENT propriétaire | 200 |
+| PATCH   | `/api/commandes/{id}` `{"statut":"ANNULEE"}` | CLIENT propriétaire | 200 / 409 si déjà payée |
+| PATCH   | `/api/commandes/{id}` `{"statut":"PAYEE"}` | `hasRole('SERVICE')` (paiement-service) | 200 |
+| GET     | `/api/paiements` | `hasRole('ADMIN')` | 200 : tous les paiements |
+| GET     | `/api/paiements?clientUsername={moi}` | CLIENT, filtre = son identifiant | 200 : ses paiements |
+| GET     | `/api/paiements?commandeId={id}` | ADMIN (un CLIENT peut combiner avec `clientUsername={moi}`) | 200 |
+| POST    | `/api/paiements` `{commandeId, moyen, numeroCarte}` | `hasRole('CLIENT')` (+ appartenance vérifiée par commande-service) | 201 + `Location` |
+| GET     | `/api/paiements/{id}` | `hasAnyRole('CLIENT','ADMIN')` + `@PostAuthorize` (le client ne voit que les siens) | 200 |
+
+Les erreurs sont renvoyées au format RFC 7807 (`application/problem+json`) : 400 validation, 401 non authentifié, 403 accès refusé, 404 introuvable, 409 règle métier, 502 service distant indisponible.
+
+
+Simulation : une carte se terminant par `0000` est refusée.
+
+### Test rapide en ligne de commande
+
+Le client du front n'autorise pas le flux par mot de passe. Pour tester avec curl, utilisez le compte de service :
+
+```bash
+TOKEN=$(curl -s -d grant_type=client_credentials -d client_id=paiement-service \
+  -d client_secret=paiement-service-secret \
+  http://localhost:8080/realms/ecommerce/protocol/openid-connect/token | jq -r .access_token)
+
+curl -i http://localhost:8100/api/commandes                                  # 401 (refusé par Kong)
+curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8100/api/commandes/1 # 200 (rôle SERVICE), ou 404
+curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8100/api/commandes   # 403 (réservé à ADMIN)
+```
+
+## Monitoring (Prometheus + Grafana)
+
+| Outil | URL | Accès |
+|---|---|---|
+| Grafana | http://localhost:3000 | `admin` / `admin` (tableau de bord « E-commerce : vue d'ensemble » en page d'accueil) |
+| Prometheus | http://localhost:9090 | onglet *Status → Targets* : les 3 cibles doivent être `UP` |
+
+```
+Kong (plugin prometheus) ──┐  kong:8007/metrics
+commande-service ──────────┼─ /actuator/prometheus ──> Prometheus (toutes les 15 s) ──> Grafana
+paiement-service ──────────┘
+```
+
+Les points de collecte ne sont joignables que sur le réseau Docker interne : Kong ne route que `/api/**` et les ports des services ne sont pas publiés.
+
+Ce que montre le tableau de bord :
+- **Vue d'ensemble** : requêtes reçues, débit, rejets 401, taux de 5xx, latence p95, services UP ; commandes créées, paiements acceptés/refusés, montant encaissé, panier moyen.
+- **Gateway Kong** : requêtes/s par service et par code HTTP, latence p50/p95, temps passé dans Kong vs dans le micro-service.
+- **Micro-services** : requêtes/s, codes HTTP et latence p95 par endpoint ; appels sortants paiement-service → Kong → commande-service.
+- **Métier** : commandes et paiements par tranche de 5 min, répartition par moyen de paiement et par statut.
+- **Ressources** : mémoire heap, connexions Postgres (HikariCP), CPU.
+
+Métriques métier (Micrometer, dans les `ServiceImpl`) : `ecommerce_commandes_creees_total`, `ecommerce_commandes_montant_euros`, `ecommerce_commandes_statut_total{statut}`, `ecommerce_paiements_total{statut,moyen}`, `ecommerce_paiements_montant_encaisse_euros`.
+
+Configuration : `monitoring/prometheus/prometheus.yml`, `monitoring/grafana/provisioning/` (source de données), `monitoring/grafana/dashboards/ecommerce.json` (tableau de bord).
+
+## Structure
+
+```
+docker-compose.yml
+postgres/init.sql            création des 3 bases
+keycloak/import/             realm importé au démarrage (rôles, clients, utilisateurs, clé RSA)
+keycloak/realm-template.json modèle du realm (clé injectée à la génération)
+kong/kong.yml                configuration déclarative de la gateway
+monitoring/                  Prometheus (cibles) + Grafana (source de données, tableau de bord)
+backend/commande-service/    Spring Boot 3.5, Java 21, JPA, Spring Security (identité via en-têtes Kong)
+backend/paiement-service/    Spring Boot 3.5, Java 21, JPA, Spring Security (en-têtes Kong) + OAuth2 Client
+frontend/                    Angular 22 (standalone, signals), keycloak-js
+```
+
+### Organisation d'un micro-service
+
+```
+com.ecommerce.commande
+├── CommandeServiceApplication
+├── controller/        endpoints REST + règles @PreAuthorize
+├── service/           interfaces métier
+│   └── impl/          implémentations (@Service, @Transactional)
+├── repository/        Spring Data JPA
+├── entity/            entités JPA (+ enums/)
+├── dto/
+│   ├── request/       corps de requête validés (@Valid)
+│   └── response/      réponses exposées
+├── mapper/            conversions entité <-> DTO
+├── exception/         exceptions métier + GlobalExceptionHandler (ProblemDetail)
+└── security/          SecurityFilterChain, GatewayAuthenticationFilter (en-têtes Kong → Authentication), beans d'autorisation
+```
+
+paiement-service ajoute :
+- `client/` : client HTTP de commande-service (+ `client/dto/`) ;
+- `config/RestClientConfig` : deux `RestClient` vers commande-service **via Kong**, un qui relaie le jeton utilisateur, l'autre qui utilise le jeton client_credentials ;
+- `service/PrestatairePaiement` : abstraction du prestataire de paiement, avec une implémentation simulée.
+
+Les tests `*ControllerSecurityTest` (`@WebMvcTest` + `spring-security-test`) vérifient chaque règle `@PreAuthorize` par rôle :
+
+```bash
+cd backend/commande-service && mvn test
+```
