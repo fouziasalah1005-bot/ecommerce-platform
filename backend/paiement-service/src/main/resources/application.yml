@@ -1,0 +1,52 @@
+server:
+  port: 8082
+  # Location / URLs construites avec les en-têtes X-Forwarded-* envoyés par Kong
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: paiement-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5440/paiements_db}
+    username: ${DB_USER:ecommerce}
+    password: ${DB_PASSWORD:ecommerce}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  security:
+    oauth2:
+      # Côté "client" : obtention d'un jeton client_credentials pour appeler commande-service
+      client:
+        registration:
+          keycloak:
+            client-id: ${KEYCLOAK_CLIENT_ID:paiement-service}
+            client-secret: ${KEYCLOAK_CLIENT_SECRET:paiement-service-secret}
+            authorization-grant-type: client_credentials
+            scope: openid
+        provider:
+          keycloak:
+            token-uri: ${KEYCLOAK_TOKEN_URI:http://localhost:8080/realms/ecommerce/protocol/openid-connect/token}
+
+# Les appels vers commande-service passent par Kong, qui vérifie le jeton et pose les en-têtes d'identité
+commande-service:
+  url: ${COMMANDE_SERVICE_URL:http://localhost:8100}
+
+# Secret partagé avec Kong : prouve que les en-têtes d'identité viennent de la gateway
+gateway:
+  shared-secret: ${GATEWAY_SHARED_SECRET:dev-gateway-secret-change-me}
+
+# Monitoring : /actuator/prometheus est lu par Prometheus sur le réseau Docker interne
+# (le port du service n'est pas publié et Kong ne route que /api/**)
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      # Histogrammes pour calculer les percentiles de latence (p95, p99) dans Grafana
+      percentiles-histogram:
+        http.server.requests: true
