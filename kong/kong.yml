@@ -144,3 +144,16 @@ consumers:
           BjxH6ET6VeO7op+zDzUnsrT9/7KQqj1hNlfM2FS489uLM8uvfwMTPkFzB9nzuOKJ
           TQIDAQAB
           -----END PUBLIC KEY-----
+      # Même realm déployé sur EKS (https://fouzia-ecommerce.check-consulting.net) : autre émetteur, même clé
+      - key: https://fouzia-ecommerce.check-consulting.net/auth/realms/ecommerce
+        algorithm: RS256
+        rsa_public_key: |
+          -----BEGIN PUBLIC KEY-----
+          MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxcvGC3HpE7RnfXir4R/U
+          cuVdvXo/Wpw7VqXBI4sBSvEqR6S6iBOMgasAvPGat5ycCEg123kZM3oV3jZtC8FP
+          +k4bXzVYKGxmTW8aF+QJbaiSlsVPetejp+VoqoEl/1n9rwlHgnARjkc/wAIrXiXV
+          Ql6TWB5UTX55h+R+1yfQWbFJFSw/Y1tL/etQYOlhyEos8xnwEbC8s+z0H++Nz6gZ
+          J2TcrfVWt/NEvcZprdT1aWbjlfHcxUbfyxV9w3ibP6hdoQSXCkrNhcPvLmE4Dvfu
+          BjxH6ET6VeO7op+zDzUnsrT9/7KQqj1hNlfM2FS489uLM8uvfwMTPkFzB9nzuOKJ
+          TQIDAQAB
+          -----END PUBLIC KEY-----

@@ -4,3 +4,7 @@ dist/
 .angular/
 .idea/
 *.iml
+
+# Mots de passe du déploiement EKS (générés localement)
+k8s/overlays/eks/secrets.env
+k8s/overlays/eks/grafana-secrets.env

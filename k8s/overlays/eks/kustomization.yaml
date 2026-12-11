@@ -1,0 +1,48 @@
+# Déploiement de TEST sur le cluster EKS partagé, namespace ecommerce-test.
+# https://fouzia-ecommerce.check-consulting.net  (front, /api, /auth, /grafana)
+#
+# 1. Images arm64 (nœuds Graviton) poussées sur Docker Hub, avec le tag de images: ci-dessous.
+# 2. Mots de passe admin aléatoires dans secrets.env (non versionné, voir secrets.env.example).
+# 3. kubectl kustomize k8s/overlays/eks --load-restrictor LoadRestrictionsNone | kubectl apply -f -
+#
+# Tout supprimer : kubectl delete namespace ecommerce-test
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: ecommerce-test
+
+resources:
+  - namespace.yaml
+  - ../../base
+  - ingress.yaml
+
+images:
+  - name: ecommerce-commande-service
+    newName: fouziasalah/ecommerce-commande-service
+    newTag: eks-test-1
+  - name: ecommerce-paiement-service
+    newName: fouziasalah/ecommerce-paiement-service
+    newTag: eks-test-1
+  - name: ecommerce-frontend
+    newName: fouziasalah/ecommerce-frontend
+    newTag: eks-test-1
+
+patches:
+  - path: patches.yaml
+
+configMapGenerator:
+  - name: frontend-env
+    files:
+      - env.js
+
+# Application exposée sur Internet : comptes admin Keycloak et Grafana avec mots de passe
+# aléatoires (fichier local secrets.env, ignoré par Git) au lieu de admin/admin.
+secretGenerator:
+  - name: keycloak-admin
+    behavior: replace
+    envs:
+      - secrets.env
+  - name: grafana-admin
+    behavior: replace
+    envs:
+      - grafana-secrets.env

@@ -1,0 +1,18 @@
+# Kubernetes de Docker Desktop : images locales (docker compose build), URLs localhost.
+#
+#   docker compose build
+#   kubectl config use-context docker-desktop
+#   kubectl kustomize k8s/overlays/docker-desktop --load-restrictor LoadRestrictionsNone | kubectl apply -f -
+#
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: ecommerce
+
+resources:
+  - namespace.yaml
+  - ../../base
+  - kong-proxy.yaml
+
+patches:
+  - path: services-loadbalancer.yaml

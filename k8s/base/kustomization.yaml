@@ -1,0 +1,71 @@
+# Base commune : Deployments, StatefulSet et Services (ClusterIP) de l'application.
+# L'exposition et les valeurs propres à un environnement sont dans overlays/ :
+#   overlays/docker-desktop : Services LoadBalancer sur localhost (mêmes URL que Docker Compose)
+#   overlays/eks            : Ingress Traefik + HTTPS sur https://fouzia-ecommerce.check-consulting.net
+#
+# Les fichiers de configuration du projet sont réutilisés tels quels (une seule source) :
+# ils sont hors du dossier k8s/, d'où l'option --load-restrictor LoadRestrictionsNone.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: ecommerce
+    includeSelectors: false
+
+resources:
+  - postgres.yaml
+  - keycloak.yaml
+  - commande-service.yaml
+  - paiement-service.yaml
+  - kong.yaml
+  - frontend.yaml
+  - prometheus.yaml
+  - grafana.yaml
+
+# Secrets de DÉVELOPPEMENT (mêmes valeurs que docker-compose.yml) ; un overlay peut les remplacer.
+# En production : External Secrets, Sealed Secrets ou le gestionnaire de secrets du cloud.
+secretGenerator:
+  - name: postgres-credentials
+    literals:
+      - POSTGRES_USER=ecommerce
+      - POSTGRES_PASSWORD=ecommerce
+  - name: keycloak-admin
+    literals:
+      - KC_BOOTSTRAP_ADMIN_USERNAME=admin
+      - KC_BOOTSTRAP_ADMIN_PASSWORD=admin
+  - name: gateway-secret
+    literals:
+      - GATEWAY_SHARED_SECRET=dev-gateway-secret-change-me
+  - name: paiement-service-oauth2
+    literals:
+      - KEYCLOAK_CLIENT_ID=paiement-service
+      - KEYCLOAK_CLIENT_SECRET=paiement-service-secret
+  - name: grafana-admin
+    literals:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+  # Le realm importé contient la clé privée RSA de Keycloak : Secret, pas ConfigMap
+  - name: keycloak-realm
+    files:
+      - realm-ecommerce.json=../../keycloak/import/realm-ecommerce.json
+
+configMapGenerator:
+  - name: postgres-init
+    files:
+      - init.sql=../../postgres/init.sql
+  - name: kong-config
+    files:
+      - kong.yml=../../kong/kong.yml
+  - name: prometheus-config
+    files:
+      - prometheus.yml=../../monitoring/prometheus/prometheus.yml
+  - name: grafana-datasources
+    files:
+      - prometheus.yml=../../monitoring/grafana/provisioning/datasources/prometheus.yml
+  - name: grafana-dashboard-provider
+    files:
+      - dashboards.yml=../../monitoring/grafana/provisioning/dashboards/dashboards.yml
+  - name: grafana-dashboards
+    files:
+      - ecommerce.json=../../monitoring/grafana/dashboards/ecommerce.json

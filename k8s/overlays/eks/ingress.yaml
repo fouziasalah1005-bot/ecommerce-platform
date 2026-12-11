@@ -1,0 +1,53 @@
+# Une seule adresse publique, en HTTPS (certificat Let's Encrypt via cert-manager).
+# external-dns crée l'entrée DNS fouzia-ecommerce.check-consulting.net à partir de cet Ingress.
+#
+#   /         -> front Angular (nginx)
+#   /api      -> Kong (vérification du JWT, rate limiting, puis micro-services)
+#   /auth     -> Keycloak (KC_HTTP_RELATIVE_PATH=/auth)
+#   /grafana  -> Grafana (GF_SERVER_SERVE_FROM_SUB_PATH)
+#
+# Même origine pour le front, l'API et Keycloak : pas de requête cross-origin depuis le navigateur.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ecommerce
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - fouzia-ecommerce.check-consulting.net
+      secretName: fouzia-ecommerce-tls
+  rules:
+    - host: fouzia-ecommerce.check-consulting.net
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: kong
+                port:
+                  name: proxy
+          - path: /auth
+            pathType: Prefix
+            backend:
+              service:
+                name: keycloak
+                port:
+                  name: http
+          - path: /grafana
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  name: http

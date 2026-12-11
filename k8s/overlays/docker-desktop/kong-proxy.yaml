@@ -1,0 +1,13 @@
+# API publique du front : http://localhost:8100 (comme Docker Compose)
+apiVersion: v1
+kind: Service
+metadata:
+  name: kong-proxy
+spec:
+  type: LoadBalancer
+  selector:
+    app: kong
+  ports:
+    - name: proxy
+      port: 8100
+      targetPort: proxy

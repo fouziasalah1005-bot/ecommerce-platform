@@ -1,0 +1,72 @@
+# paiement-service : derrière Kong uniquement (Service ClusterIP, aucun accès depuis l'extérieur du cluster).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: paiement-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: paiement-service
+  template:
+    metadata:
+      labels:
+        app: paiement-service
+    spec:
+      initContainers:
+        - name: attendre-postgres
+          image: postgres:17-alpine
+          command: ["sh", "-c", "until pg_isready -h postgres -p 5432; do echo 'attente de postgres'; sleep 2; done"]
+      containers:
+        - name: paiement-service
+          image: ecommerce-paiement-service
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8082
+          env:
+            - name: DB_URL
+              value: jdbc:postgresql://postgres:5432/paiements_db
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: postgres-credentials, key: POSTGRES_USER } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: postgres-credentials, key: POSTGRES_PASSWORD } }
+            # Secret partagé avec Kong (en-tête X-Gateway-Secret)
+            - name: GATEWAY_SHARED_SECRET
+              valueFrom: { secretKeyRef: { name: gateway-secret, key: GATEWAY_SHARED_SECRET } }
+            # Jeton client_credentials (rôle SERVICE) pour passer les commandes à PAYEE
+            - name: KEYCLOAK_TOKEN_URI
+              value: http://keycloak:8080/realms/ecommerce/protocol/openid-connect/token
+            - name: KEYCLOAK_CLIENT_ID
+              valueFrom: { secretKeyRef: { name: paiement-service-oauth2, key: KEYCLOAK_CLIENT_ID } }
+            - name: KEYCLOAK_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: paiement-service-oauth2, key: KEYCLOAK_CLIENT_SECRET } }
+            # Appels vers commande-service via Kong (vérification du jeton + en-têtes d'identité)
+            - name: COMMANDE_SERVICE_URL
+              value: http://kong:8000
+          # Sondes Spring Boot (activées automatiquement sur Kubernetes, publiques dans SecurityConfig)
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 200m, memory: 384Mi }
+            limits: { memory: 768Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: paiement-service
+spec:
+  selector:
+    app: paiement-service
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http

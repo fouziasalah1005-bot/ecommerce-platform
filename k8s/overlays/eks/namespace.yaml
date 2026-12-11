@@ -1,0 +1,7 @@
+# Namespace de TEST sur le cluster partagé : tout est dedans.
+# Tout supprimer (Ingress, entrée DNS via external-dns, volume EBS compris) :
+#   kubectl delete namespace ecommerce-test
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ecommerce-test

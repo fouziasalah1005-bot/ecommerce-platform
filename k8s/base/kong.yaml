@@ -1,0 +1,90 @@
+# Kong 3.9 en mode DB-less : la configuration vient de kong/kong.yml (ConfigMap kong-config).
+# Les noms des services Kubernetes (commande-service, paiement-service) sont ceux de kong.yml :
+# le même fichier fonctionne en Docker Compose et sur Kubernetes.
+#
+# replicas: 1 car le rate limiting utilise policy: local (compteurs en mémoire du pod).
+# Pour plusieurs réplicas : policy redis dans kong.yml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kong
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kong
+  template:
+    metadata:
+      labels:
+        app: kong
+    spec:
+      containers:
+        - name: kong
+          image: kong:3.9
+          ports:
+            - name: proxy
+              containerPort: 8000
+            - name: admin
+              containerPort: 8001
+            - name: status
+              containerPort: 8007
+          env:
+            - name: KONG_DATABASE
+              value: "off"
+            - name: KONG_DECLARATIVE_CONFIG
+              value: /kong/kong.yml
+            - name: KONG_PROXY_LISTEN
+              value: 0.0.0.0:8000
+            # Admin API limitée au pod (kubectl port-forward pour y accéder)
+            - name: KONG_ADMIN_LISTEN
+              value: 127.0.0.1:8001
+            # Status API : /status (sondes) et /metrics (Prometheus)
+            - name: KONG_STATUS_LISTEN
+              value: 0.0.0.0:8007
+            - name: KONG_PROXY_ACCESS_LOG
+              value: /dev/stdout
+            - name: KONG_PROXY_ERROR_LOG
+              value: /dev/stderr
+            - name: KONG_ADMIN_ERROR_LOG
+              value: /dev/stderr
+            - name: KONG_DNS_VALID_TTL
+              value: "10"
+            # Port public réel, transmis aux services dans X-Forwarded-Port (en-têtes Location corrects)
+            - name: KONG_PORT_MAPS
+              value: "8100:8000"
+            # Le plugin pre-function (sandbox Lua) peut charger le décodeur JWT de Kong
+            - name: KONG_UNTRUSTED_LUA_SANDBOX_REQUIRES
+              value: kong.plugins.jwt.jwt_parser
+          volumeMounts:
+            - name: config
+              mountPath: /kong
+              readOnly: true
+          readinessProbe:
+            httpGet: { path: /status/ready, port: status }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /status, port: status }
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+      volumes:
+        - name: config
+          configMap:
+            name: kong-config
+---
+# Accès interne : paiement-service (kong:8000) et Prometheus (kong:8007/metrics)
+apiVersion: v1
+kind: Service
+metadata:
+  name: kong
+spec:
+  selector:
+    app: kong
+  ports:
+    - name: proxy
+      port: 8000
+      targetPort: proxy
+    - name: status
+      port: 8007
+      targetPort: status

@@ -152,6 +152,53 @@ Métriques métier (Micrometer, dans les `ServiceImpl`) : `ecommerce_commandes_c
 
 Configuration : `monitoring/prometheus/prometheus.yml`, `monitoring/grafana/provisioning/` (source de données), `monitoring/grafana/dashboards/ecommerce.json` (tableau de bord).
 
+## Déploiement Kubernetes (`k8s/`)
+
+```
+k8s/
+├── base/                     Deployments, StatefulSet Postgres, Services ClusterIP (communs)
+└── overlays/
+    ├── docker-desktop/       Services LoadBalancer sur localhost (mêmes URL que Docker Compose)
+    └── eks/                  Ingress Traefik + HTTPS, images Docker Hub arm64, namespace ecommerce-test
+```
+
+Les fichiers de configuration du projet (`kong/kong.yml`, realm Keycloak, `init.sql`, Prometheus, Grafana) sont réutilisés tels quels via `configMapGenerator` / `secretGenerator` : une seule source pour Docker Compose et Kubernetes (d'où `--load-restrictor LoadRestrictionsNone`).
+
+### Déploiement de test sur EKS : https://fouzia-ecommerce.check-consulting.net
+
+| Chemin | Composant |
+|---|---|
+| `/` | front Angular |
+| `/api` | Kong → micro-services |
+| `/auth` | Keycloak (émetteur `https://fouzia-ecommerce.check-consulting.net/auth/realms/ecommerce`) |
+| `/grafana` | Grafana |
+
+```powershell
+# 1. images arm64 (nœuds Graviton t4g) poussées sur Docker Hub
+docker buildx build --builder desktop-linux --platform linux/arm64 -t fouziasalah/ecommerce-commande-service:eks-test-1 --push backend/commande-service
+#    (idem paiement-service et frontend ; le tag est dans k8s/overlays/eks/kustomization.yaml)
+# 2. mots de passe admin : k8s/overlays/eks/secrets.env et grafana-secrets.env (non versionnés, voir *.example)
+# 3. déploiement (vérifier le contexte avant !)
+kubectl config current-context
+kubectl kustomize k8s/overlays/eks --load-restrictor LoadRestrictionsNone | kubectl apply -f -
+kubectl -n ecommerce-test get pods
+# Tout supprimer (Ingress, entrée DNS, certificat, volume EBS compris)
+kubectl delete namespace ecommerce-test
+```
+
+- **Ingress Traefik** : external-dns crée l'entrée DNS, cert-manager le certificat Let's Encrypt ; tout est sur la même origine (pas de CORS côté navigateur).
+- **Même image partout** : le front lit ses URL dans `env.js` (valeurs locales dans l'image, remplacé par une ConfigMap sur EKS) ; Kong accepte les deux émetteurs (deux `jwt_secrets`, même clé publique) ; le realm autorise les deux URL de redirection.
+- **Sécurité** : seuls front, `/api`, `/auth` et `/grafana` sont exposés ; services, Postgres, Prometheus et l'admin Kong restent internes (Services ClusterIP, aucun load balancer AWS créé) ; admin Keycloak et Grafana avec mots de passe aléatoires.
+- Kong reste à 1 réplica (rate limiting `policy: local`).
+
+### Docker Desktop (Kubernetes activé)
+
+```powershell
+docker compose build ; docker compose down        # mêmes ports
+kubectl config use-context docker-desktop
+kubectl kustomize k8s/overlays/docker-desktop --load-restrictor LoadRestrictionsNone | kubectl apply -f -
+```
+
 ## Structure
 
 ```

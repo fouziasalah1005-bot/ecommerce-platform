@@ -1,0 +1,92 @@
+# Valeurs propres au déploiement EKS (fusionnées avec la base).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+spec:
+  template:
+    spec:
+      containers:
+        - name: keycloak
+          env:
+            # Émetteur des jetons = adresse publique (clé du 2e consumer secret dans kong.yml)
+            - name: KC_HOSTNAME
+              value: https://fouzia-ecommerce.check-consulting.net/auth
+            - name: KC_HTTP_RELATIVE_PATH
+              value: /auth
+            # Sondes de santé (port 9000) à la racine
+            - name: KC_HTTP_MANAGEMENT_RELATIVE_PATH
+              value: /
+            # Derrière Traefik : X-Forwarded-Proto / Host
+            - name: KC_PROXY_HEADERS
+              value: xforwarded
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: paiement-service
+spec:
+  template:
+    spec:
+      containers:
+        - name: paiement-service
+          env:
+            - name: KEYCLOAK_TOKEN_URI
+              value: http://keycloak:8080/auth/realms/ecommerce/protocol/openid-connect/token
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kong
+spec:
+  template:
+    spec:
+      containers:
+        - name: kong
+          env:
+            # Derrière Traefik : Kong fait confiance aux X-Forwarded-* reçus (proto https, port 443)
+            # et les transmet aux services (en-têtes Location en https://...)
+            - name: KONG_TRUSTED_IPS
+              value: 0.0.0.0/0,::/0
+            - name: KONG_REAL_IP_HEADER
+              value: X-Forwarded-For
+            - name: KONG_PORT_MAPS
+              value: "443:8000"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+spec:
+  template:
+    spec:
+      containers:
+        - name: grafana
+          env:
+            - name: GF_SERVER_ROOT_URL
+              value: https://fouzia-ecommerce.check-consulting.net/grafana/
+            - name: GF_SERVER_SERVE_FROM_SUB_PATH
+              value: "true"
+          readinessProbe:
+            httpGet:
+              path: /grafana/api/health
+---
+# Front : env.js de l'environnement EKS (ConfigMap) à la place de celui de l'image
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+spec:
+  template:
+    spec:
+      containers:
+        - name: frontend
+          volumeMounts:
+            - name: env
+              mountPath: /usr/share/nginx/html/env.js
+              subPath: env.js
+              readOnly: true
+      volumes:
+        - name: env
+          configMap:
+            name: frontend-env

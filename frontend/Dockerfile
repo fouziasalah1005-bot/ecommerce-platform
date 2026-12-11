@@ -1,4 +1,5 @@
-FROM node:24-alpine AS build
+# Build sur l'architecture de la machine, image nginx finale pour la cible (amd64 ou arm64).
+FROM --platform=$BUILDPLATFORM node:24-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
