@@ -1,7 +1,7 @@
 import { CurrencyPipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { ApiService, messageErreur } from '../core/api.service';
+import { messageErreur } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { PanierService } from '../core/panier.service';
 
@@ -14,23 +14,27 @@ import { PanierService } from '../core/panier.service';
       <p class="muted">Votre panier est vide. <a routerLink="/">Voir le catalogue</a></p>
     } @else {
       <table>
-        <thead><tr><th>Produit</th><th>Prix</th><th>Quantité</th><th>Sous-total</th></tr></thead>
+        <thead><tr><th>Produit</th><th>Prix</th><th>Quantité</th><th>Sous-total</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
           @for (l of panier.lignes(); track l.produit) {
             <tr>
               <td>{{ l.produit }}</td>
               <td>{{ l.prixUnitaire | currency: 'EUR' }}</td>
               <td>
-                <button class="small secondary" (click)="panier.changerQuantite(l.produit, -1)">−</button>
-                {{ l.quantite }}
-                <button class="small secondary" (click)="panier.changerQuantite(l.produit, 1)">+</button>
+                <div class="stepper" role="group" [attr.aria-label]="'Quantité de ' + l.produit">
+                  <button class="secondary" (click)="panier.changerQuantite(l.produit, -1)" [attr.aria-label]="'Retirer un ' + l.produit">−</button>
+                  <span>{{ l.quantite }}</span>
+                  <button class="secondary" (click)="panier.changerQuantite(l.produit, 1)" [attr.aria-label]="'Ajouter un ' + l.produit">+</button>
+                </div>
               </td>
               <td>{{ l.quantite * l.prixUnitaire | currency: 'EUR' }}</td>
+              <td><button class="icone" (click)="panier.retirer(l.produit)" [attr.aria-label]="'Supprimer ' + l.produit + ' du panier'" title="Supprimer">🗑</button></td>
             </tr>
           }
         </tbody>
       </table>
       <div class="row total">
+        <a routerLink="/">← Continuer mes achats</a>
         <span>Total : <strong>{{ panier.total() | currency: 'EUR' }}</strong></span>
         @if (auth.isClient()) {
           <button (click)="commander()" [disabled]="enCours()">Passer la commande</button>
@@ -47,7 +51,6 @@ import { PanierService } from '../core/panier.service';
 export class PanierPage {
   protected readonly panier = inject(PanierService);
   protected readonly auth = inject(AuthService);
-  private readonly api = inject(ApiService);
   private readonly router = inject(Router);
 
   protected readonly enCours = signal(false);
@@ -56,9 +59,8 @@ export class PanierPage {
   protected commander(): void {
     this.enCours.set(true);
     this.erreur.set(null);
-    this.api.creerCommande(this.panier.lignes()).subscribe({
+    this.panier.commander().subscribe({
       next: (commande) => {
-        this.panier.vider();
         this.router.navigate(['/commandes', commande.id, 'paiement']);
       },
       error: (e) => {

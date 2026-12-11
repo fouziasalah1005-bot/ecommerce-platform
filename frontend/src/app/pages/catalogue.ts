@@ -9,7 +9,6 @@ import { PanierService } from '../core/panier.service';
   imports: [CurrencyPipe],
   template: `
     <h1>Catalogue</h1>
-    <p class="muted">Page publique : aucun jeton n'est nécessaire pour la consulter.</p>
     <div class="grid">
       @for (p of produits; track p.id) {
         <article class="card produit">
@@ -17,11 +16,18 @@ import { PanierService } from '../core/panier.service';
           <h3>{{ p.nom }}</h3>
           <p class="muted">{{ p.description }}</p>
           <div class="row">
-            <strong>{{ p.prix | currency: 'EUR' }}</strong>
+            <strong class="prix">{{ p.prix | currency: 'EUR' }}</strong>
             @if (!auth.isAdmin()) {
-              <button (click)="panier.ajouter(p)">Ajouter</button>
+              <button (click)="panier.ajouter(p)" [attr.aria-label]="'Ajouter ' + p.nom + ' au panier'">
+                Ajouter au panier
+              </button>
             }
           </div>
+          @if (panier.quantiteDe(p.nom); as qte) {
+            <button class="dans-panier" (click)="panier.ouvrir()">
+              <span aria-hidden="true">✓</span> {{ qte }} dans le panier
+            </button>
+          }
         </article>
       }
     </div>

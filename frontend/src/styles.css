@@ -24,7 +24,7 @@ a { color: var(--primary); }
 .topbar nav a.active { color: var(--primary); border-bottom: 2px solid var(--primary); }
 .user { display: flex; gap: 8px; align-items: center; }
 
-button, a.button {
+button, a.button { white-space: nowrap;
   background: var(--primary); color: #fff; border: none; border-radius: 6px;
   padding: 8px 14px; cursor: pointer; font-size: 0.95rem; text-decoration: none; display: inline-block;
 }
@@ -60,3 +60,77 @@ input, select { padding: 8px; border: 1px solid var(--border); border-radius: 6p
 
 pre { background: #111827; color: #e5e7eb; padding: 12px; border-radius: 8px; overflow: auto; font-size: 0.85rem; }
 pre.token { white-space: pre-wrap; word-break: break-all; }
+
+/* ---------- Accessibilité ---------- */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+:focus-visible { outline: 3px solid #a5b4fc; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---------- Carte produit ---------- */
+.produit { display: flex; flex-direction: column; gap: 8px; }
+.produit .row { margin-top: auto; flex-wrap: wrap; }
+.produit .prix { font-size: 1.15rem; }
+button.dans-panier {
+  background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0;
+  font-size: 0.85rem; padding: 4px 10px; align-self: flex-start;
+}
+button.dans-panier:hover { background: #d1fae5; }
+
+/* ---------- Icône panier de l'en-tête ---------- */
+.topbar { z-index: 10; }
+button.panier-entete {
+  position: relative; background: none; font-size: 1.5rem; padding: 4px 10px; line-height: 1;
+}
+button.panier-entete:hover { background: #eef2ff; }
+.pastille {
+  position: absolute; top: -4px; right: -2px; min-width: 20px; height: 20px; padding: 0 5px;
+  border-radius: 999px; background: #dc2626; color: #fff; font-size: 0.75rem; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.rebond { animation: rebond 0.4s ease; }
+@keyframes rebond { 30% { transform: scale(1.25); } 60% { transform: scale(0.95); } }
+
+/* ---------- Boutons utilitaires ---------- */
+button.icone { background: none; color: var(--muted); padding: 6px 8px; font-size: 1rem; }
+button.icone:hover { background: #f3f4f6; color: var(--text); }
+button.pleine-largeur { width: 100%; padding: 12px; font-size: 1rem; }
+.petit { font-size: 0.85rem; margin: 0; text-align: center; }
+
+.stepper { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.stepper button { border: none; border-radius: 0; padding: 4px 10px; min-width: 32px; }
+.stepper span { min-width: 28px; text-align: center; font-weight: 600; }
+
+/* ---------- Mini-panier (tiroir latéral) ---------- */
+.tiroir-fond {
+  position: fixed; inset: 0; background: rgb(17 24 39 / 0.45); z-index: 50;
+  animation: fondu 0.2s ease;
+}
+.tiroir {
+  position: fixed; top: 0; right: 0; height: 100dvh; width: min(420px, 100vw); z-index: 51;
+  background: #fff; box-shadow: -8px 0 24px rgb(0 0 0 / 0.15);
+  display: flex; flex-direction: column; animation: glisse 0.25s ease;
+}
+.tiroir-entete {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 20px; border-bottom: 1px solid var(--border);
+}
+.tiroir-entete h2 { margin: 0; font-size: 1.15rem; }
+.tiroir-entete .confirmation { color: #047857; }
+.tiroir-lignes { list-style: none; margin: 0; padding: 8px 20px; overflow-y: auto; flex: 1; }
+.tiroir-lignes li { padding: 14px 0; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.tiroir-lignes li.mise-en-avant { background: #f0fdf4; margin: 0 -20px; padding: 14px 20px; }
+.ligne-infos { display: flex; flex-direction: column; gap: 2px; }
+.ligne-infos .muted { font-size: 0.85rem; }
+.ligne-actions { display: flex; align-items: center; gap: 12px; }
+.ligne-actions .sous-total { margin-left: auto; }
+.tiroir-pied { padding: 16px 20px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.total-ligne { font-size: 1.1rem; }
+.lien-detail { text-align: center; font-size: 0.9rem; }
+.tiroir-vide { padding: 32px 20px; text-align: center; }
+@keyframes glisse { from { transform: translateX(100%); } }
+@keyframes fondu { from { opacity: 0; } }

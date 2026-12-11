@@ -1,10 +1,7 @@
 <header class="topbar">
-  <a routerLink="/" class="brand">🛒 E-Shop</a>
+  <a routerLink="/" class="brand">🛍️ E-Shop</a>
   <nav>
     <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Catalogue</a>
-    @if (!auth.isAdmin()) {
-      <a routerLink="/panier" routerLinkActive="active">Panier ({{ panier.nbArticles() }})</a>
-    }
     @if (auth.isClient()) {
       <a routerLink="/commandes" routerLinkActive="active">Mes commandes</a>
       <a routerLink="/paiements" routerLinkActive="active">Mes paiements</a>
@@ -13,10 +10,19 @@
       <a routerLink="/admin" routerLinkActive="active">Administration</a>
     }
   </nav>
+  @if (!auth.isAdmin()) {
+    <button class="panier-entete" [class.rebond]="rebond()" (click)="panier.ouvrir()"
+            [attr.aria-label]="'Ouvrir le panier, ' + panier.nbArticles() + ' article(s)'">
+      <span aria-hidden="true">🛒</span>
+      @if (panier.nbArticles() > 0) {
+        <span class="pastille" aria-hidden="true">{{ panier.nbArticles() }}</span>
+      }
+    </button>
+  }
   <div class="user">
     @if (auth.authenticated()) {
       <button class="link" (click)="auth.accountManagement()">👤 {{ auth.username() }}</button>
-      <button class="secondary" (click)="auth.logout()">Déconnexion</button>
+      <button class="secondary" (click)="deconnexion()">Déconnexion</button>
     } @else {
       <button class="secondary" (click)="auth.register()">Créer un compte</button>
       <button (click)="auth.login()">Connexion</button>
@@ -27,3 +33,5 @@
 <main>
   <router-outlet />
 </main>
+
+<app-mini-panier />
