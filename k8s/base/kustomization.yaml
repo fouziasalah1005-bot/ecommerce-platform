@@ -78,3 +78,4 @@ configMapGenerator:
   - name: grafana-dashboards
     files:
       - ecommerce.json=../../monitoring/grafana/dashboards/ecommerce.json
+      - ecommerce-logs.json=../../monitoring/grafana/dashboards/ecommerce-logs.json
