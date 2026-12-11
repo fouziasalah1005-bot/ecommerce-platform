@@ -25,7 +25,7 @@ images:
     newTag: eks-test-3
   - name: ecommerce-frontend
     newName: fouziasalah/ecommerce-frontend
-    newTag: eks-test-3
+    newTag: eks-test-4
 
 patches:
   - path: patches.yaml
