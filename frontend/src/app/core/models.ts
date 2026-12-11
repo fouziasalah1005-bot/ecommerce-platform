@@ -18,7 +18,7 @@ export interface LigneCommande {
 
 export interface Commande {
   id: number;
-  clientUsername: string;
+  clientId: string;
   dateCreation: string;
   statut: StatutCommande;
   montantTotal: number;
@@ -28,7 +28,7 @@ export interface Commande {
 export interface Paiement {
   id: number;
   commandeId: number;
-  clientUsername: string;
+  clientId: string;
   montant: number;
   moyen: MoyenPaiement;
   statut: StatutPaiement;

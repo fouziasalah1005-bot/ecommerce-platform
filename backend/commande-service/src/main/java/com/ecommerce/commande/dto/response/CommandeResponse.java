@@ -8,7 +8,7 @@ import java.util.List;
 
 public record CommandeResponse(
         Long id,
-        String clientUsername,
+        String clientId,
         Instant dateCreation,
         StatutCommande statut,
         BigDecimal montantTotal,

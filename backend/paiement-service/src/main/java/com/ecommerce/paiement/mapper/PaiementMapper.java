@@ -11,7 +11,7 @@ public class PaiementMapper {
         return new PaiementResponse(
                 paiement.getId(),
                 paiement.getCommandeId(),
-                paiement.getClientUsername(),
+                paiement.getClientId(),
                 paiement.getMontant(),
                 paiement.getMoyen(),
                 paiement.getStatut(),

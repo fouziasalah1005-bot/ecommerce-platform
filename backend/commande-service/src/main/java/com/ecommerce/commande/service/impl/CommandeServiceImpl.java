@@ -50,17 +50,17 @@ public class CommandeServiceImpl implements CommandeService {
 
     @Override
     @Transactional
-    public CommandeResponse creer(CommandeRequest request, String clientUsername) {
-        Commande commande = commandeRepository.save(commandeMapper.toEntity(request, clientUsername));
-        log.info("Commande {} créée par {} ({} €)", commande.getId(), clientUsername, commande.getMontantTotal());
+    public CommandeResponse creer(CommandeRequest request, String clientId) {
+        Commande commande = commandeRepository.save(commandeMapper.toEntity(request, clientId));
+        log.info("Commande {} créée par {} ({} €)", commande.getId(), clientId, commande.getMontantTotal());
         commandesCreees.increment();
         montantCommandes.record(commande.getMontantTotal().doubleValue());
         return commandeMapper.toResponse(commande);
     }
 
     @Override
-    public List<CommandeResponse> rechercher(String clientUsername) {
-        return commandeRepository.rechercher(clientUsername).stream()
+    public List<CommandeResponse> rechercher(String clientId) {
+        return commandeRepository.rechercher(clientId).stream()
                 .map(commandeMapper::toResponse)
                 .toList();
     }

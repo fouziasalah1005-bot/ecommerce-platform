@@ -25,7 +25,7 @@ import { StatutBadge } from './statut';
       <tbody>
         @for (c of commandes(); track c.id) {
           <tr>
-            <td>{{ c.id }}</td><td>{{ c.clientUsername }}</td>
+            <td>{{ c.id }}</td><td>{{ c.clientId }}</td>
             <td>{{ c.dateCreation | date: 'dd/MM/yyyy HH:mm' }}</td>
             <td>{{ c.montantTotal | currency: 'EUR' }}</td>
             <td><app-statut [statut]="c.statut" /></td>
@@ -40,7 +40,7 @@ import { StatutBadge } from './statut';
       <tbody>
         @for (p of paiements(); track p.id) {
           <tr>
-            <td>{{ p.id }}</td><td>{{ p.clientUsername }}</td><td>{{ p.commandeId }}</td>
+            <td>{{ p.id }}</td><td>{{ p.clientId }}</td><td>{{ p.commandeId }}</td>
             <td>{{ p.montant | currency: 'EUR' }}</td>
             <td><app-statut [statut]="p.statut" /></td>
           </tr>

@@ -19,7 +19,7 @@ public class Paiement {
     private Long commandeId;
 
     @Column(nullable = false)
-    private String clientUsername;
+    private String clientId;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal montant;
@@ -46,9 +46,9 @@ public class Paiement {
         // requis par JPA
     }
 
-    public Paiement(Long commandeId, String clientUsername, BigDecimal montant, MoyenPaiement moyen, String carteMasquee) {
+    public Paiement(Long commandeId, String clientId, BigDecimal montant, MoyenPaiement moyen, String carteMasquee) {
         this.commandeId = commandeId;
-        this.clientUsername = clientUsername;
+        this.clientId = clientId;
         this.montant = montant;
         this.moyen = moyen;
         this.carteMasquee = carteMasquee;
@@ -77,8 +77,8 @@ public class Paiement {
         return commandeId;
     }
 
-    public String getClientUsername() {
-        return clientUsername;
+    public String getClientId() {
+        return clientId;
     }
 
     public BigDecimal getMontant() {

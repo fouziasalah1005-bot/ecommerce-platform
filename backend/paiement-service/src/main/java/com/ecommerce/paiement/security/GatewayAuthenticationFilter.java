@@ -43,11 +43,11 @@ public class GatewayAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
                                     @NonNull FilterChain filterChain) throws ServletException, IOException {
-        String username = request.getHeader(GatewayHeaders.USER_NAME);
+        String userId = request.getHeader(GatewayHeaders.USER_ID);
 
-        if (StringUtils.hasText(username)) {
+        if (StringUtils.hasText(userId)) {
             if (provientDeLaGateway(request)) {
-                authentifier(request, username);
+                authentifier(request, userId);
             } else {
                 log.warn("En-têtes d'identité refusés : secret de gateway absent ou invalide ({} {})",
                         request.getMethod(), request.getRequestURI());
@@ -62,8 +62,8 @@ public class GatewayAuthenticationFilter extends OncePerRequestFilter {
         return secret != null && MessageDigest.isEqual(sharedSecret, secret.getBytes(StandardCharsets.UTF_8));
     }
 
-    private void authentifier(HttpServletRequest request, String username) {
-        GatewayUser principal = new GatewayUser(request.getHeader(GatewayHeaders.USER_ID), username);
+    private void authentifier(HttpServletRequest request, String userId) {
+        GatewayUser principal = new GatewayUser(userId);
         var authentication = new PreAuthenticatedAuthenticationToken(principal, null, extraireRoles(request));
         authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
@@ -73,7 +73,7 @@ public class GatewayAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private List<GrantedAuthority> extraireRoles(HttpServletRequest request) {
-        String roles = request.getHeader(GatewayHeaders.USER_ROLES);
+        String roles = request.getHeader(GatewayHeaders.ROLE_ID);
         if (!StringUtils.hasText(roles)) {
             return List.of();
         }

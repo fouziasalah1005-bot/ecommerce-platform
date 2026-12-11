@@ -15,10 +15,10 @@ public interface PaiementRepository extends JpaRepository<Paiement, Long> {
     /** Recherche avec filtres optionnels (null = pas de filtre). */
     @Query("""
             select p from Paiement p
-            where (:clientUsername is null or p.clientUsername = :clientUsername)
+            where (:clientId is null or p.clientId = :clientId)
               and (:commandeId is null or p.commandeId = :commandeId)
             order by p.datePaiement desc""")
-    List<Paiement> rechercher(@Param("clientUsername") String clientUsername, @Param("commandeId") Long commandeId);
+    List<Paiement> rechercher(@Param("clientId") String clientId, @Param("commandeId") Long commandeId);
 
     boolean existsByCommandeIdAndStatut(Long commandeId, StatutPaiement statut);
 }

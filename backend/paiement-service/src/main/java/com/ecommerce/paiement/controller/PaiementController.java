@@ -16,7 +16,7 @@ import java.util.List;
 /**
  * Ressource REST {@code /api/paiements}.
  * <pre>
- * GET   /api/paiements?clientUsername=…&amp;commandeId=…   collection (filtres optionnels)
+ * GET   /api/paiements?clientId=…&amp;commandeId=…   collection (filtres optionnels)
  * POST  /api/paiements                                   création (paiement d'une commande)
  * GET   /api/paiements/{id}                              lecture
  * </pre>
@@ -33,13 +33,13 @@ public class PaiementController {
 
     /**
      * Collection des paiements. L'admin peut tout lister ;
-     * un client doit filtrer sur lui-même ({@code ?clientUsername=<son identifiant>}).
+     * un client doit filtrer sur lui-même ({@code ?clientId=<son identifiant>}).
      */
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN') or (hasRole('CLIENT') and #clientUsername == authentication.name)")
-    public List<PaiementResponse> rechercher(@RequestParam(required = false) String clientUsername,
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('CLIENT') and #clientId == authentication.name)")
+    public List<PaiementResponse> rechercher(@RequestParam(required = false) String clientId,
                                              @RequestParam(required = false) Long commandeId) {
-        return paiementService.rechercher(clientUsername, commandeId);
+        return paiementService.rechercher(clientId, commandeId);
     }
 
     /** Le client paie une de ses commandes (l'appartenance est contrôlée par commande-service). */
@@ -55,7 +55,7 @@ public class PaiementController {
     /** Détail : l'admin voit tout, le client uniquement ses paiements (contrôle sur l'objet renvoyé). */
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
-    @PostAuthorize("hasRole('ADMIN') or returnObject.clientUsername() == authentication.name")
+    @PostAuthorize("hasRole('ADMIN') or returnObject.clientId() == authentication.name")
     public PaiementResponse trouver(@PathVariable Long id) {
         return paiementService.trouverParId(id);
     }

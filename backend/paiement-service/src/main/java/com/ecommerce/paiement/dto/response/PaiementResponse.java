@@ -9,7 +9,7 @@ import java.time.Instant;
 public record PaiementResponse(
         Long id,
         Long commandeId,
-        String clientUsername,
+        String clientId,
         BigDecimal montant,
         MoyenPaiement moyen,
         StatutPaiement statut,

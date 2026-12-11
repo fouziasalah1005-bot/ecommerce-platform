@@ -18,6 +18,8 @@ export class AuthService {
 
   readonly authenticated = signal(false);
   readonly username = signal<string | null>(null);
+  /** Identifiant de l'utilisateur (claim sub) : c'est lui que Kong transmet au backend dans X_USER_ID. */
+  readonly userId = signal<string | null>(null);
   readonly roles = signal<string[]>([]);
   readonly isAdmin = computed(() => this.roles().includes('ADMIN'));
   readonly isClient = computed(() => this.roles().includes('CLIENT'));
@@ -77,6 +79,7 @@ export class AuthService {
     const parsed = this.keycloak.tokenParsed;
     this.authenticated.set(!!this.keycloak.authenticated);
     this.username.set((parsed?.['preferred_username'] as string) ?? null);
+    this.userId.set(parsed?.sub ?? null);
     this.roles.set(parsed?.realm_access?.roles ?? []);
   }
 }

@@ -10,10 +10,10 @@ public interface PaiementService {
     PaiementResponse payer(PaiementRequest request);
 
     /**
-     * @param clientUsername filtre optionnel sur le client ({@code null} = tous)
+     * @param clientId filtre optionnel sur le client ({@code null} = tous)
      * @param commandeId     filtre optionnel sur la commande ({@code null} = toutes)
      */
-    List<PaiementResponse> rechercher(String clientUsername, Long commandeId);
+    List<PaiementResponse> rechercher(String clientId, Long commandeId);
 
     PaiementResponse trouverParId(Long id);
 }

@@ -17,13 +17,13 @@ public interface CommandeRepository extends JpaRepository<Commande, Long> {
     @EntityGraph(attributePaths = "lignes")
     @Query("""
             select c from Commande c
-            where (:clientUsername is null or c.clientUsername = :clientUsername)
+            where (:clientId is null or c.clientId = :clientId)
             order by c.dateCreation desc""")
-    List<Commande> rechercher(@Param("clientUsername") String clientUsername);
+    List<Commande> rechercher(@Param("clientId") String clientId);
 
     @EntityGraph(attributePaths = "lignes")
     Optional<Commande> findWithLignesById(Long id);
 
-    @Query("select c.clientUsername from Commande c where c.id = :id")
-    Optional<String> findClientUsernameById(@Param("id") Long id);
+    @Query("select c.clientId from Commande c where c.id = :id")
+    Optional<String> findClientIdById(@Param("id") Long id);
 }

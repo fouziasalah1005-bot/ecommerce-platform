@@ -15,7 +15,7 @@ export class ApiService {
 
   // ---- /api/commandes (commande-service) ----
 
-  /** GET /api/commandes?clientUsername=<moi> */
+  /** GET /api/commandes?clientId=<mon sub> */
   mesCommandes(): Observable<Commande[]> {
     return this.http.get<Commande[]>(this.commandesUrl, { params: this.filtreClientConnecte() });
   }
@@ -52,7 +52,7 @@ export class ApiService {
     });
   }
 
-  /** GET /api/paiements?clientUsername=<moi> */
+  /** GET /api/paiements?clientId=<mon sub> */
   mesPaiements(): Observable<Paiement[]> {
     return this.http.get<Paiement[]>(this.paiementsUrl, { params: this.filtreClientConnecte() });
   }
@@ -63,7 +63,7 @@ export class ApiService {
   }
 
   private filtreClientConnecte(): HttpParams {
-    return new HttpParams().set('clientUsername', this.auth.username() ?? '');
+    return new HttpParams().set('clientId', this.auth.userId() ?? '');
   }
 }
 

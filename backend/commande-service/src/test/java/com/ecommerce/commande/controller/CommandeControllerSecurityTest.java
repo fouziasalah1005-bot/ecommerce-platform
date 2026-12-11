@@ -58,9 +58,8 @@ class CommandeControllerSecurityTest {
     /** Simule une requête passée par Kong : en-têtes d'identité + secret de la gateway. */
     private static RequestPostProcessor utilisateur(String username, String role) {
         return request -> {
-            request.addHeader(GatewayHeaders.USER_ID, "id-" + username);
-            request.addHeader(GatewayHeaders.USER_NAME, username);
-            request.addHeader(GatewayHeaders.USER_ROLES, role);
+            request.addHeader(GatewayHeaders.USER_ID, username);
+            request.addHeader(GatewayHeaders.ROLE_ID, role);
             request.addHeader(GatewayHeaders.GATEWAY_SECRET, SECRET);
             return request;
         };
@@ -81,16 +80,16 @@ class CommandeControllerSecurityTest {
     @Test
     void enTetesForgesSansSecret_401() throws Exception {
         mockMvc.perform(get("/api/commandes")
-                        .header(GatewayHeaders.USER_NAME, "admin")
-                        .header(GatewayHeaders.USER_ROLES, "ADMIN"))
+                        .header(GatewayHeaders.USER_ID, "admin")
+                        .header(GatewayHeaders.ROLE_ID, "ADMIN"))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     void enTetesForgesAvecMauvaisSecret_401() throws Exception {
         mockMvc.perform(get("/api/commandes")
-                        .header(GatewayHeaders.USER_NAME, "admin")
-                        .header(GatewayHeaders.USER_ROLES, "ADMIN")
+                        .header(GatewayHeaders.USER_ID, "admin")
+                        .header(GatewayHeaders.ROLE_ID, "ADMIN")
                         .header(GatewayHeaders.GATEWAY_SECRET, "devine"))
                 .andExpect(status().isUnauthorized());
     }
@@ -98,8 +97,8 @@ class CommandeControllerSecurityTest {
     @Test
     void plusieursRoles_sontTousPrisEnCompte() throws Exception {
         mockMvc.perform(get("/api/commandes").with(request -> {
-                    request.addHeader(GatewayHeaders.USER_NAME, "superviseur");
-                    request.addHeader(GatewayHeaders.USER_ROLES, "CLIENT,ADMIN");
+                    request.addHeader(GatewayHeaders.USER_ID, "superviseur");
+                    request.addHeader(GatewayHeaders.ROLE_ID, "CLIENT,ADMIN");
                     request.addHeader(GatewayHeaders.GATEWAY_SECRET, SECRET);
                     return request;
                 }))
@@ -116,7 +115,7 @@ class CommandeControllerSecurityTest {
 
     @Test
     void client_listeSesCommandes_200() throws Exception {
-        mockMvc.perform(get("/api/commandes").param("clientUsername", "client1").with(utilisateur("client1", "CLIENT")))
+        mockMvc.perform(get("/api/commandes").param("clientId", "client1").with(utilisateur("client1", "CLIENT")))
                 .andExpect(status().isOk());
     }
 
@@ -129,7 +128,7 @@ class CommandeControllerSecurityTest {
 
     @Test
     void client_filtreSurUnAutreClient_403() throws Exception {
-        mockMvc.perform(get("/api/commandes").param("clientUsername", "client2").with(utilisateur("client1", "CLIENT")))
+        mockMvc.perform(get("/api/commandes").param("clientId", "client2").with(utilisateur("client1", "CLIENT")))
                 .andExpect(status().isForbidden());
     }
 

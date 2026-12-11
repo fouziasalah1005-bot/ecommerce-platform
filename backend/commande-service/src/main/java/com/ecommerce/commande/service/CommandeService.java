@@ -8,10 +8,10 @@ import java.util.List;
 
 public interface CommandeService {
 
-    CommandeResponse creer(CommandeRequest request, String clientUsername);
+    CommandeResponse creer(CommandeRequest request, String clientId);
 
-    /** @param clientUsername filtre optionnel ({@code null} = toutes les commandes) */
-    List<CommandeResponse> rechercher(String clientUsername);
+    /** @param clientId filtre optionnel ({@code null} = toutes les commandes) */
+    List<CommandeResponse> rechercher(String clientId);
 
     CommandeResponse trouverParId(Long id);
 

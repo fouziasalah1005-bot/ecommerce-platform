@@ -30,7 +30,7 @@ services:
               minute: 5
               hour: 30
               limit_by: header
-              header_name: X-User-Id
+              header_name: X_USER_ID
               policy: local
               fault_tolerant: true
               error_code: 429
@@ -60,7 +60,7 @@ plugins:
       header_names: [authorization]
       run_on_preflight: false
 
-  # Rate limiting PAR UTILISATEUR (compteur par X-User-Id = claim sub du jeton).
+  # Rate limiting PAR UTILISATEUR (compteur par X_USER_ID = claim sub du jeton).
   # Par défaut Kong compte par consumer : ici tous les jetons ont le même consumer
   # (le realm), donc tous les utilisateurs partageraient un seul compteur.
   - name: rate-limiting
@@ -68,7 +68,7 @@ plugins:
       minute: 120
       hour: 2000
       limit_by: header
-      header_name: X-User-Id
+      header_name: X_USER_ID
       policy: local              # compteurs en mémoire du nœud Kong (redis si plusieurs nœuds)
       fault_tolerant: true       # si le stockage des compteurs tombe, on laisse passer
       hide_client_headers: false # renvoie RateLimit-Limit / Remaining / Reset au client
@@ -92,11 +92,11 @@ plugins:
 
   # Propagation de l'identité vers les micro-services.
   # pre-function s'exécute EN PREMIER (priorité 1000000), avant jwt (1450) et rate-limiting (910) :
-  # X-User-Id est donc disponible pour compter les requêtes par utilisateur.
+  # X_USER_ID est donc disponible pour compter les requêtes par utilisateur.
   # C'est sûr : jwt vérifie ensuite ce même jeton (signature + exp) et répond 401 s'il est invalide,
   # la requête et ces en-têtes n'atteignent alors jamais le micro-service.
   #   1. supprime tout en-tête d'identité envoyé par le client (anti-usurpation) ;
-  #   2. décode le jeton et transmet X-User-Id / X-User-Name / X-User-Roles ;
+  #   2. décode le jeton et transmet X_USER_ID (claim sub) et X_ROLE_ID (realm_access.roles, séparés par des virgules) ;
   #   3. ajoute X-Gateway-Secret : preuve pour le backend que la requête vient de Kong.
   - name: pre-function
     config:
@@ -104,7 +104,9 @@ plugins:
         - |
           local jwt_parser = require "kong.plugins.jwt.jwt_parser"
 
-          for _, header in ipairs({ "X-User-Id", "X-User-Name", "X-User-Roles", "X-Gateway-Secret" }) do
+          -- Kong accepte les en-têtes contenant « _ » (underscores_in_headers on) et nginx confond
+          -- X_USER_ID et X-User-Id (même variable $http_x_user_id) : on efface donc les deux graphies.
+          for _, header in ipairs({ "X_USER_ID", "X-User-Id", "X_ROLE_ID", "X-Role-Id", "X-Gateway-Secret" }) do
             kong.service.request.clear_header(header)
           end
 
@@ -121,9 +123,8 @@ plugins:
 
           local claims = jwt.claims
           local roles = (claims.realm_access and claims.realm_access.roles) or {}
-          kong.service.request.set_header("X-User-Id", claims.sub or "")
-          kong.service.request.set_header("X-User-Name", claims.preferred_username or claims.sub or "")
-          kong.service.request.set_header("X-User-Roles", table.concat(roles, ","))
+          kong.service.request.set_header("X_USER_ID", claims.sub or "")
+          kong.service.request.set_header("X_ROLE_ID", table.concat(roles, ","))
           kong.service.request.set_header("X-Gateway-Secret", "dev-gateway-secret-change-me")
 
 # ---------------------------------------------------------------

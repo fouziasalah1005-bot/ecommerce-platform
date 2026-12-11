@@ -10,8 +10,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class CommandeMapper {
 
-    public Commande toEntity(CommandeRequest request, String clientUsername) {
-        Commande commande = new Commande(clientUsername);
+    public Commande toEntity(CommandeRequest request, String clientId) {
+        Commande commande = new Commande(clientId);
         request.lignes().forEach(ligne ->
                 commande.ajouterLigne(new LigneCommande(ligne.produit(), ligne.quantite(), ligne.prixUnitaire())));
         return commande;
@@ -20,7 +20,7 @@ public class CommandeMapper {
     public CommandeResponse toResponse(Commande commande) {
         return new CommandeResponse(
                 commande.getId(),
-                commande.getClientUsername(),
+                commande.getClientId(),
                 commande.getDateCreation(),
                 commande.getStatut(),
                 commande.getMontantTotal(),

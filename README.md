@@ -26,14 +26,14 @@
 2. **Appel API** : l'intercepteur HTTP rafraîchit le jeton si besoin (`updateToken(30)`) et ajoute `Authorization: Bearer <access_token>` à chaque appel vers `http://localhost:8100/api/...`.
 3. **Gateway Kong** (DB-less, `kong/kong.yml`) : traite le preflight CORS, vérifie la **signature RS256** et l'**expiration** du JWT (plugin `jwt`, le claim `iss` désigne le consumer qui porte la clé publique du realm), applique un rate limiting et ajoute un `X-Correlation-ID`. Un jeton absent ou invalide est rejeté en 401 sans atteindre les services.
    Le plugin `pre-function` (Lua, exécuté **en premier**, avant `jwt` qui vérifie ensuite ce même jeton et répond 401 s'il est invalide) **propage l'identité** :
-   - il **supprime** tout en-tête `X-User-*` / `X-Gateway-Secret` envoyé par le client (anti-usurpation) ;
-   - il décode le jeton et ajoute `X-User-Id` (`sub`), `X-User-Name` (`preferred_username`), `X-User-Roles` (`realm_access.roles`, séparés par des virgules) ;
+   - il **supprime** tout en-tête `X_USER_ID` / `X_ROLE_ID` (et leurs variantes à tirets) / `X-Gateway-Secret` envoyé par le client (anti-usurpation) ;
+   - il décode le jeton et ajoute `X_USER_ID` (`sub`) et `X_ROLE_ID` (`realm_access.roles`, séparés par des virgules) ;
    - il ajoute `X-Gateway-Secret`, un secret partagé qui prouve au backend que la requête a traversé Kong.
 
    L'en-tête `Authorization` est transmis tel quel (utile au *token relay*).
 4. **Services** : les micro-services **ne valident plus le JWT**, ils font confiance aux en-têtes posés par Kong. La sécurité y est découpée en deux temps :
-   - **Authentification — `SecurityFilterChain`** : `GatewayAuthenticationFilter` vérifie `X-Gateway-Secret` (comparaison en temps constant), puis construit l'objet `Authentication` (`PreAuthenticatedAuthenticationToken`) : principal `GatewayUser(id, username)` (`authentication.getName()` = `X-User-Name`), autorités = `X-User-Roles` préfixés `ROLE_`. Secret absent ou faux : les en-têtes sont ignorés et la requête reste anonyme, donc **401**. La chaîne exige seulement d'être authentifié.
-   - **Pourquoi le secret ?** Un en-tête est du texte que n'importe qui peut écrire. Sans ce secret, quiconque joint un service directement (port 8081/8082 en dev local) pourrait envoyer `X-User-Roles: ADMIN`. En production, on ajoute idéalement un réseau privé ou du mTLS entre Kong et les services.
+   - **Authentification — `SecurityFilterChain`** : `GatewayAuthenticationFilter` vérifie `X-Gateway-Secret` (comparaison en temps constant), puis construit l'objet `Authentication` (`PreAuthenticatedAuthenticationToken`) : principal `GatewayUser(id)` (`authentication.getName()` = `X_USER_ID`, le `sub`), autorités = `X_ROLE_ID` préfixés `ROLE_`. Secret absent ou faux : les en-têtes sont ignorés et la requête reste anonyme, donc **401**. La chaîne exige seulement d'être authentifié.
+   - **Pourquoi le secret ?** Un en-tête est du texte que n'importe qui peut écrire. Sans ce secret, quiconque joint un service directement (port 8081/8082 en dev local) pourrait envoyer `X_ROLE_ID: ADMIN`. En production, on ajoute idéalement un réseau privé ou du mTLS entre Kong et les services.
    - **Autorisation — `@PreAuthorize`** sur chaque méthode de controller (`@EnableMethodSecurity`), avec un bean `@commandeSecurity` pour les règles d'appartenance et un `@PostAuthorize` pour contrôler l'objet renvoyé. Un refus renvoie un 403 au format `application/problem+json`.
 
    Rôles :
@@ -83,14 +83,14 @@ Chaque micro-service expose **une ressource** (nom pluriel), manipulée par les 
 | Méthode | Route | Autorisation | Réponse |
 |---------|-------|--------------|---------|
 | GET     | `/api/commandes` | `hasRole('ADMIN')` |  200 : toutes les commandes |
-| GET     | `/api/commandes?clientUsername={moi}` | CLIENT, filtre = son identifiant (`#clientUsername == authentication.name`) | 200 : ses commandes |
+| GET     | `/api/commandes?clientId={mon sub}` | CLIENT, filtre = son identifiant (`#clientId == authentication.name`) | 200 : ses commandes |
 | POST    | `/api/commandes` | `hasRole('CLIENT')` | 201 + `Location` |
 | GET     | `/api/commandes/{id}` | `hasAnyRole('ADMIN','SERVICE')` ou CLIENT propriétaire | 200 |
 | PATCH   | `/api/commandes/{id}` `{"statut":"ANNULEE"}` | CLIENT propriétaire | 200 / 409 si déjà payée |
 | PATCH   | `/api/commandes/{id}` `{"statut":"PAYEE"}` | `hasRole('SERVICE')` (paiement-service) | 200 |
 | GET     | `/api/paiements` | `hasRole('ADMIN')` | 200 : tous les paiements |
-| GET     | `/api/paiements?clientUsername={moi}` | CLIENT, filtre = son identifiant | 200 : ses paiements |
-| GET     | `/api/paiements?commandeId={id}` | ADMIN (un CLIENT peut combiner avec `clientUsername={moi}`) | 200 |
+| GET     | `/api/paiements?clientId={mon sub}` | CLIENT, filtre = son identifiant | 200 : ses paiements |
+| GET     | `/api/paiements?commandeId={id}` | ADMIN (un CLIENT peut combiner avec `clientId={mon sub}`) | 200 |
 | POST    | `/api/paiements` `{commandeId, moyen, numeroCarte}` | `hasRole('CLIENT')` (+ appartenance vérifiée par commande-service) | 201 + `Location` |
 | GET     | `/api/paiements/{id}` | `hasAnyRole('CLIENT','ADMIN')` + `@PostAuthorize` (le client ne voit que les siens) | 200 |
 
@@ -117,12 +117,12 @@ curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8100/api/commandes   
 
 | Portée | Limite | Compté par |
 |---|---|---|
-| Toutes les routes (plugin global) | 120 req/min, 2000 req/h | utilisateur (`X-User-Id` = claim `sub`) |
+| Toutes les routes (plugin global) | 120 req/min, 2000 req/h | utilisateur (`X_USER_ID` = claim `sub`) |
 | `POST /api/paiements` (route `paiements-creation-route`) | 5 req/min, 30 req/h | utilisateur |
 
 - Au-delà : **429** avec `Retry-After` et un message en français ; chaque réponse porte `RateLimit-Limit` / `RateLimit-Remaining` / `RateLimit-Reset` (exposés en CORS, lus par le front).
 - Pourquoi `limit_by: header` ? Par défaut Kong compte par *consumer* ; or tous les jetons Keycloak ont le même consumer (le realm) : tous les utilisateurs partageraient un compteur.
-- `X-User-Id` est posé par `pre-function` (priorité 1000000) avant `rate-limiting` (910) ; une valeur envoyée par le client est effacée.
+- `X_USER_ID` est posé par `pre-function` (priorité 1000000) avant `rate-limiting` (910) ; une valeur envoyée par le client est effacée.
 - Les requêtes sans jeton valide sont rejetées par `jwt` (1450) **avant** le rate limiting : elles ne sont pas comptées.
 - `policy: local` : compteurs en mémoire du nœud Kong. Avec plusieurs nœuds, utiliser `policy: redis` pour un compteur partagé.
 

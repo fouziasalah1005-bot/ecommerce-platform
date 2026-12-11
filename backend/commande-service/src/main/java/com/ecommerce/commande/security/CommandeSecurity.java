@@ -22,7 +22,7 @@ public class CommandeSecurity {
      * Une commande inexistante n'est pas refusée ici : le service renverra alors un 404 explicite.
      */
     public boolean estProprietaire(Long commandeId, Authentication authentication) {
-        return commandeRepository.findClientUsernameById(commandeId)
+        return commandeRepository.findClientIdById(commandeId)
                 .map(proprietaire -> proprietaire.equals(authentication.getName()))
                 .orElse(true);
     }

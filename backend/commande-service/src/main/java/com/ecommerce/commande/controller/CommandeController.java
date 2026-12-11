@@ -17,7 +17,7 @@ import java.util.List;
 /**
  * Ressource REST {@code /api/commandes}.
  * <pre>
- * GET    /api/commandes?clientUsername=…   collection (filtre optionnel)
+ * GET    /api/commandes?clientId=…   collection (filtre optionnel)
  * POST   /api/commandes                    création
  * GET    /api/commandes/{id}               lecture
  * PATCH  /api/commandes/{id}               modification partielle (statut)
@@ -37,12 +37,12 @@ public class CommandeController {
 
     /**
      * Collection des commandes. L'admin peut tout lister ;
-     * un client doit filtrer sur lui-même ({@code ?clientUsername=<son identifiant>}).
+     * un client doit filtrer sur lui-même ({@code ?clientId=<son identifiant>}).
      */
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN') or (hasRole('CLIENT') and #clientUsername == authentication.name)")
-    public List<CommandeResponse> rechercher(@RequestParam(required = false) String clientUsername) {
-        return commandeService.rechercher(clientUsername);
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('CLIENT') and #clientId == authentication.name)")
+    public List<CommandeResponse> rechercher(@RequestParam(required = false) String clientId) {
+        return commandeService.rechercher(clientId);
     }
 
     /** Le client crée une commande à son nom. */

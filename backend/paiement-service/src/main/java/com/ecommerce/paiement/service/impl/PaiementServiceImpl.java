@@ -63,7 +63,7 @@ public class PaiementServiceImpl implements PaiementService {
         CommandeClientResponse commande = commandeClient.recupererPourUtilisateur(request.commandeId());
         verifierPayable(commande);
 
-        Paiement paiement = new Paiement(commande.id(), commande.clientUsername(), commande.montantTotal(),
+        Paiement paiement = new Paiement(commande.id(), commande.clientId(), commande.montantTotal(),
                 request.moyen(), masquer(request.numeroCarte()));
 
         ResultatTransaction resultat = prestatairePaiement.autoriser(
@@ -84,8 +84,8 @@ public class PaiementServiceImpl implements PaiementService {
     }
 
     @Override
-    public List<PaiementResponse> rechercher(String clientUsername, Long commandeId) {
-        return paiementRepository.rechercher(clientUsername, commandeId).stream()
+    public List<PaiementResponse> rechercher(String clientId, Long commandeId) {
+        return paiementRepository.rechercher(clientId, commandeId).stream()
                 .map(paiementMapper::toResponse)
                 .toList();
     }

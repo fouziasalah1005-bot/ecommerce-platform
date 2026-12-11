@@ -19,7 +19,7 @@ public class Commande {
     private Long id;
 
     @Column(nullable = false)
-    private String clientUsername;
+    private String clientId;
 
     @Column(nullable = false, updatable = false)
     private Instant dateCreation;
@@ -38,8 +38,8 @@ public class Commande {
         // requis par JPA
     }
 
-    public Commande(String clientUsername) {
-        this.clientUsername = clientUsername;
+    public Commande(String clientId) {
+        this.clientId = clientId;
         this.dateCreation = Instant.now();
         this.statut = StatutCommande.EN_ATTENTE_PAIEMENT;
     }
@@ -63,8 +63,8 @@ public class Commande {
         return id;
     }
 
-    public String getClientUsername() {
-        return clientUsername;
+    public String getClientId() {
+        return clientId;
     }
 
     public Instant getDateCreation() {

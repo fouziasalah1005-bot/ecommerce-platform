@@ -56,9 +56,8 @@ class PaiementControllerSecurityTest {
     /** Simule une requête passée par Kong : en-têtes d'identité + secret de la gateway. */
     private static RequestPostProcessor utilisateur(String username, String role) {
         return request -> {
-            request.addHeader(GatewayHeaders.USER_ID, "id-" + username);
-            request.addHeader(GatewayHeaders.USER_NAME, username);
-            request.addHeader(GatewayHeaders.USER_ROLES, role);
+            request.addHeader(GatewayHeaders.USER_ID, username);
+            request.addHeader(GatewayHeaders.ROLE_ID, role);
             request.addHeader(GatewayHeaders.GATEWAY_SECRET, "dev-gateway-secret-change-me");
             return request;
         };
@@ -72,8 +71,8 @@ class PaiementControllerSecurityTest {
     @Test
     void enTetesForgesSansSecret_401() throws Exception {
         mockMvc.perform(get("/api/paiements")
-                        .header(GatewayHeaders.USER_NAME, "admin")
-                        .header(GatewayHeaders.USER_ROLES, "ADMIN"))
+                        .header(GatewayHeaders.USER_ID, "admin")
+                        .header(GatewayHeaders.ROLE_ID, "ADMIN"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -87,7 +86,7 @@ class PaiementControllerSecurityTest {
 
     @Test
     void client_listeSesPaiements_200() throws Exception {
-        mockMvc.perform(get("/api/paiements").param("clientUsername", "client1").with(utilisateur("client1", "CLIENT")))
+        mockMvc.perform(get("/api/paiements").param("clientId", "client1").with(utilisateur("client1", "CLIENT")))
                 .andExpect(status().isOk());
     }
 
@@ -99,7 +98,7 @@ class PaiementControllerSecurityTest {
 
     @Test
     void client_filtreSurUnAutreClient_403() throws Exception {
-        mockMvc.perform(get("/api/paiements").param("clientUsername", "client2").with(utilisateur("client1", "CLIENT")))
+        mockMvc.perform(get("/api/paiements").param("clientId", "client2").with(utilisateur("client1", "CLIENT")))
                 .andExpect(status().isForbidden());
     }
 
