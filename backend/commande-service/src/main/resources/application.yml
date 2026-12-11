@@ -34,3 +34,12 @@ management:
       # Histogrammes pour calculer les percentiles de latence (p95, p99) dans Grafana
       percentiles-histogram:
         http.server.requests: true
+
+# Logs lus avec "docker compose logs -f <service>" ou "kubectl logs -f deploy/<service>".
+# Chaque ligne porte l'id de corrélation posé par Kong et l'utilisateur (sub) : grep sur l'un ou l'autre
+# pour suivre une requête à travers Kong, commande-service et paiement-service.
+logging:
+  pattern:
+    level: "%5p [corr=%X{correlationId:--} user=%X{userId:--}]"
+  level:
+    com.ecommerce: ${LOG_LEVEL:INFO}

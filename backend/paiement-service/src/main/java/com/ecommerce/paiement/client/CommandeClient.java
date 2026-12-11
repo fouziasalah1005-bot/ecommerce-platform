@@ -4,6 +4,8 @@ import com.ecommerce.paiement.client.dto.CommandeClientResponse;
 import com.ecommerce.paiement.client.dto.StatutCommandeClientRequest;
 import com.ecommerce.paiement.exception.RemoteServiceException;
 import com.ecommerce.paiement.exception.ResourceNotFoundException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
@@ -21,6 +23,8 @@ import org.springframework.web.client.RestClientException;
 @Component
 public class CommandeClient {
 
+    private static final Logger log = LoggerFactory.getLogger(CommandeClient.class);
+
     private static final String COMMANDE_URI = "/api/commandes/{id}";
     
     private final RestClient userRestClient;
@@ -33,6 +37,7 @@ public class CommandeClient {
     }
 
     public CommandeClientResponse recupererPourUtilisateur(Long commandeId) {
+        log.info("Appel commande-service via Kong : GET commande {} avec le jeton de l'utilisateur (token relay)", commandeId);
         try {
             return userRestClient.get()
                     .uri(COMMANDE_URI, commandeId)
@@ -48,6 +53,7 @@ public class CommandeClient {
     }
 
     public void marquerPayee(Long commandeId) {
+        log.info("Appel commande-service via Kong : PATCH commande {} -> PAYEE avec le jeton du service (rôle SERVICE)", commandeId);
         try {
             serviceRestClient.patch()
                     .uri(COMMANDE_URI, commandeId)

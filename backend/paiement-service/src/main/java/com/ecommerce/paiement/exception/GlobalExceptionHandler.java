@@ -25,17 +25,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ProblemDetail handleNotFound(ResourceNotFoundException ex) {
+        log.warn("404 : {}", ex.getMessage());
         return problem(HttpStatus.NOT_FOUND, "Ressource introuvable", ex.getMessage());
     }
 
     @ExceptionHandler(BusinessRuleException.class)
     public ProblemDetail handleBusinessRule(BusinessRuleException ex) {
+        log.warn("409 : {}", ex.getMessage());
         return problem(HttpStatus.CONFLICT, "Règle métier non respectée", ex.getMessage());
     }
 
     /** Refus d'un {@code @PreAuthorize} : l'utilisateur est authentifié mais n'a pas le droit. */
     @ExceptionHandler(AccessDeniedException.class)
     public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+        log.warn("403 : accès refusé par @PreAuthorize ({})", ex.getMessage());
         return problem(HttpStatus.FORBIDDEN, "Accès refusé", "Vous n'avez pas les droits nécessaires pour cette opération");
     }
 

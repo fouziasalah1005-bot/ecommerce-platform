@@ -1,5 +1,6 @@
 package com.ecommerce.paiement.config;
 
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,6 +28,16 @@ public class RestClientConfig {
     // et le même jeton est réutilisé pour tous les appels tant qu'il n'a pas expiré.
     private static final Authentication SERVICE_PRINCIPAL = new AnonymousAuthenticationToken(
             "paiement-service", "paiement-service", AuthorityUtils.createAuthorityList("ROLE_SERVICE"));
+
+    // Recopie l'id de corrélation de la requête en cours (mis dans le MDC par GatewayAuthenticationFilter) :
+    // Kong le garde au lieu d'en générer un nouveau, et l'appel vers commande-service porte le même id dans les logs.
+    private static final ClientHttpRequestInterceptor CORRELATION_ID_RELAY = (request, body, execution) -> {
+        String correlationId = MDC.get("correlationId");
+        if (correlationId != null && !"-".equals(correlationId)) {
+            request.getHeaders().set("X-Correlation-ID", correlationId);
+        }
+        return execution.execute(request, body);
+    };
 
     @Value("${commande-service.url}")
     private String commandeServiceUrl;
@@ -58,7 +69,8 @@ public class RestClientConfig {
             }
             return execution.execute(request, body);
         };
-        return builder.clone().baseUrl(commandeServiceUrl).requestInterceptor(tokenRelay).build();
+        return builder.clone().baseUrl(commandeServiceUrl).requestInterceptor(tokenRelay)
+                .requestInterceptor(CORRELATION_ID_RELAY).build();
     }
 
     // ÉTAPE 8 — Appels avec le jeton du service : l'intercepteur OAuth2 de Spring ajoute
@@ -68,6 +80,7 @@ public class RestClientConfig {
         var oauth2 = new OAuth2ClientHttpRequestInterceptor(authorizedClientManager);
         oauth2.setClientRegistrationIdResolver(request -> KEYCLOAK_REGISTRATION_ID);
         oauth2.setPrincipalResolver(request -> SERVICE_PRINCIPAL);
-        return builder.clone().baseUrl(commandeServiceUrl).requestInterceptor(oauth2).build();
+        return builder.clone().baseUrl(commandeServiceUrl).requestInterceptor(oauth2)
+                .requestInterceptor(CORRELATION_ID_RELAY).build();
     }
 }
