@@ -1,0 +1,47 @@
+# Promtail pour Kubernetes (DaemonSet k8s/base/promtail.yaml) : un pod par nœud lit les fichiers de log
+# des conteneurs de ce nœud (/var/log/pods) et les envoie à Loki.
+#
+# Collecte limitée au namespace de l'application (own_namespace) : le cluster EKS est partagé,
+# les logs des autres équipes ne sont ni lus ni envoyés. Le Role associé ne donne accès qu'à ce namespace.
+server:
+  http_listen_port: 9080
+  log_level: warn
+
+positions:
+  filename: /run/promtail/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: kubernetes-pods
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          own_namespace: true
+        # Uniquement les pods du nœud où tourne ce Promtail (HOSTNAME = nom du nœud, voir le DaemonSet)
+        selectors:
+          - role: pod
+            field: spec.nodeName=${HOSTNAME}
+    relabel_configs:
+      # Label "service" = label app du pod (kong, commande-service...), comme en Docker Compose
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        target_label: service
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_pod_container_name]
+        target_label: container
+      # Fichier lu : /var/log/pods/<namespace>_<pod>_<uid>/<conteneur>/<n>.log
+      - source_labels: [__meta_kubernetes_pod_uid, __meta_kubernetes_pod_container_name]
+        separator: /
+        replacement: /var/log/pods/*$1/*.log
+        target_label: __path__
+    pipeline_stages:
+      # Format CRI de containerd : "<date> stdout F <ligne>" -> on garde la ligne d'origine
+      - cri: {}
+      - regex:
+          expression: '\s(?P<level>TRACE|DEBUG|INFO|WARN|ERROR)\s+\[corr='
+      - labels:
+          level:

@@ -155,8 +155,29 @@ services:
       - "3000:3000"
     depends_on:
       - prometheus
+      - loki
+
+  # Logs : Promtail lit les logs des conteneurs du projet et les envoie à Loki ; Grafana les affiche (Explore > Loki).
+  # Pas de port publié : Loki n'est interrogé que par Grafana, sur le réseau Docker interne.
+  loki:
+    image: grafana/loki:3.5.1
+    command: -config.file=/etc/loki/loki.yml
+    volumes:
+      - ./monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+
+  promtail:
+    image: grafana/promtail:3.5.1
+    command: -config.file=/etc/promtail/promtail.yml
+    volumes:
+      - ./monitoring/promtail/promtail-docker.yml:/etc/promtail/promtail.yml:ro
+      # Lecture seule : sert à découvrir les conteneurs du projet et à lire leurs logs
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
 
 volumes:
   pgdata:
   prometheus-data:
   grafana-data:
+  loki-data:

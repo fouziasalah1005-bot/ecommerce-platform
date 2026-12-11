@@ -1,0 +1,11 @@
+# Source de données Loki : logs des conteneurs, consultables dans Grafana > Explore.
+# Exemple : {service="commande-service"} |= "<id de corrélation>"
+apiVersion: 1
+
+datasources:
+  - name: Loki
+    type: loki
+    uid: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false

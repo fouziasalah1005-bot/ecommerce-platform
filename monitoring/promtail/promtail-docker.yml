@@ -1,0 +1,35 @@
+# Promtail pour Docker Compose : lit les logs des conteneurs de CE projet via l'API Docker et les envoie à Loki.
+# Le filtre sur le label com.docker.compose.project limite la collecte au projet "ecommerce" :
+# les autres conteneurs de la machine ne sont pas lus.
+server:
+  http_listen_port: 9080
+  log_level: warn
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: docker
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 5s
+        filters:
+          - name: label
+            values: ["com.docker.compose.project=ecommerce"]
+    relabel_configs:
+      # Label "service" = nom du service dans docker-compose.yml (kong, commande-service...)
+      - source_labels: [__meta_docker_container_label_com_docker_compose_service]
+        target_label: service
+      - source_labels: [__meta_docker_container_name]
+        regex: /(.*)
+        target_label: container
+    pipeline_stages:
+      # Lignes Spring Boot : "INFO [corr=... user=...]" -> label "level" pour filtrer les WARN / ERROR.
+      # corr et user ne deviennent PAS des labels (une valeur par requête) : on les cherche avec |= "<id>".
+      - regex:
+          expression: '\s(?P<level>TRACE|DEBUG|INFO|WARN|ERROR)\s+\[corr='
+      - labels:
+          level:

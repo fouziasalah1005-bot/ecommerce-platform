@@ -22,6 +22,8 @@ resources:
   - frontend.yaml
   - prometheus.yaml
   - grafana.yaml
+  - loki.yaml
+  - promtail.yaml
 
 # Secrets de DÉVELOPPEMENT (mêmes valeurs que docker-compose.yml) ; un overlay peut les remplacer.
 # En production : External Secrets, Sealed Secrets ou le gestionnaire de secrets du cloud.
@@ -63,6 +65,13 @@ configMapGenerator:
   - name: grafana-datasources
     files:
       - prometheus.yml=../../monitoring/grafana/provisioning/datasources/prometheus.yml
+      - loki.yml=../../monitoring/grafana/provisioning/datasources/loki.yml
+  - name: loki-config
+    files:
+      - loki.yml=../../monitoring/loki/loki.yml
+  - name: promtail-config
+    files:
+      - promtail.yml=../../monitoring/promtail/promtail-kubernetes.yml
   - name: grafana-dashboard-provider
     files:
       - dashboards.yml=../../monitoring/grafana/provisioning/dashboards/dashboards.yml
