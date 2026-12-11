@@ -1,0 +1,16 @@
+# Prometheus interroge chaque cible toutes les 15 s et conserve l'historique des métriques.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # Gateway : toutes les requêtes entrantes (y compris celles rejetées par Kong : 401, 429...)
+  - job_name: kong
+    static_configs:
+      - targets: ["kong:8007"]
+
+  # Micro-services Spring Boot (Micrometer) : requêtes HTTP, JVM, pool de connexions, métriques métier
+  - job_name: spring-boot
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["commande-service:8081", "paiement-service:8082"]
