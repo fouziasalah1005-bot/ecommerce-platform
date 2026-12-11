@@ -19,13 +19,13 @@ resources:
 images:
   - name: ecommerce-commande-service
     newName: fouziasalah/ecommerce-commande-service
-    newTag: eks-test-1
+    newTag: eks-test-3
   - name: ecommerce-paiement-service
     newName: fouziasalah/ecommerce-paiement-service
-    newTag: eks-test-1
+    newTag: eks-test-3
   - name: ecommerce-frontend
     newName: fouziasalah/ecommerce-frontend
-    newTag: eks-test-1
+    newTag: eks-test-3
 
 patches:
   - path: patches.yaml

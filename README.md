@@ -175,7 +175,7 @@ Les fichiers de configuration du projet (`kong/kong.yml`, realm Keycloak, `init.
 
 ```powershell
 # 1. images arm64 (nœuds Graviton t4g) poussées sur Docker Hub
-docker buildx build --builder desktop-linux --platform linux/arm64 -t fouziasalah/ecommerce-commande-service:eks-test-1 --push backend/commande-service
+docker buildx build --builder desktop-linux --platform linux/arm64 -t fouziasalah/ecommerce-commande-service:eks-test-3 --push backend/commande-service
 #    (idem paiement-service et frontend ; le tag est dans k8s/overlays/eks/kustomization.yaml)
 # 2. mots de passe admin : k8s/overlays/eks/secrets.env et grafana-secrets.env (non versionnés, voir *.example)
 # 3. déploiement (vérifier le contexte avant !)
