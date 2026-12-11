@@ -6,7 +6,7 @@
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
-  <!-- URLs de l'environnement (Keycloak, API) : remplacé par une ConfigMap sur Kubernetes -->
+  <!-- ÉTAPE 1 : env.js est chargé AVANT Angular, pour que window.__env (URLs de Keycloak et de Kong) existe déjà quand config.ts le lit. -->
   <script src="env.js"></script>
 </head>
 <body>

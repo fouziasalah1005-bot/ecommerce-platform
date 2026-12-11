@@ -15,7 +15,8 @@ spring:
       ddl-auto: update
     open-in-view: false
 
-# Secret partagé avec Kong : prouve que les en-têtes d'identité viennent de la gateway
+# ÉTAPE 7 — doit être égal à la valeur de X-Gateway-Secret posée par Kong. Lu par GatewayAuthenticationFilter :
+# sans ce secret, les en-têtes X_USER_ID / X_ROLE_ID sont ignorés et la requête reste anonyme (401).
 gateway:
   shared-secret: ${GATEWAY_SHARED_SECRET:dev-gateway-secret-change-me}
 

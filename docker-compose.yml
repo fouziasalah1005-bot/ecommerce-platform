@@ -20,6 +20,10 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.2
+    # ÉTAPES 3 et 4 — Keycloak : le serveur d'identité. Il affiche la page de connexion, vérifie le mot de passe
+    # et signe les jetons avec la clé PRIVÉE du realm (Kong n'a que la clé publique, dans kong.yml).
+    # --import-realm charge keycloak/import/realm-ecommerce.json au premier démarrage : realm, clients,
+    # rôles (CLIENT, ADMIN, SERVICE), utilisateurs de démo et paire de clés RSA fixe.
     command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
@@ -28,8 +32,10 @@ services:
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: ecommerce
       KC_DB_PASSWORD: ecommerce
-      # L'émetteur (iss) des jetons est toujours http://localhost:8080/realms/ecommerce,
-      # que l'appel vienne du navigateur ou d'un conteneur (keycloak:8080).
+      # KC_HOSTNAME fixe l'émetteur (claim iss) écrit dans chaque jeton : http://localhost:8080/realms/ecommerce.
+      # Sans lui, un jeton demandé par un conteneur via http://keycloak:8080 aurait un autre iss,
+      # que Kong ne reconnaîtrait pas (la key du jwt_secret doit être égale à iss au caractère près).
+      # BACKCHANNEL_DYNAMIC : les conteneurs peuvent quand même joindre Keycloak par son nom interne.
       KC_HOSTNAME: http://localhost:8080
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HTTP_ENABLED: "true"
@@ -48,8 +54,11 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/commandes_db
       DB_USER: ecommerce
       DB_PASSWORD: ecommerce
-      # Secret partagé avec Kong (en-tête X-Gateway-Secret)
+      # ÉTAPE 7 — même valeur que l'en-tête X-Gateway-Secret posé par Kong. Le service ne fait confiance
+      # aux en-têtes d'identité que si ce secret est présent et correct.
       GATEWAY_SHARED_SECRET: dev-gateway-secret-change-me
+    # expose (et non ports) : le port n'est joignable que sur le réseau Docker, donc seulement par Kong.
+    # Depuis la machine, impossible d'appeler le service en contournant Kong.
     expose:
       - "8081"
     depends_on:
@@ -62,12 +71,14 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/paiements_db
       DB_USER: ecommerce
       DB_PASSWORD: ecommerce
-      # Secret partagé avec Kong (en-tête X-Gateway-Secret)
       GATEWAY_SHARED_SECRET: dev-gateway-secret-change-me
+      # ÉTAPE 8 — identifiants du client confidentiel "paiement-service" : le service obtient auprès de Keycloak
+      # son propre jeton (client_credentials, rôle SERVICE) pour passer une commande à PAYEE.
       KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/ecommerce/protocol/openid-connect/token
       KEYCLOAK_CLIENT_ID: paiement-service
       KEYCLOAK_CLIENT_SECRET: paiement-service-secret
-      # Appels vers commande-service via Kong (vérification du jeton + en-têtes d'identité)
+      # ÉTAPE 8 — paiement-service appelle commande-service EN PASSANT PAR KONG : chaque appel entre services
+      # est vérifié comme un appel du navigateur (jeton, en-têtes d'identité, secret).
       COMMANDE_SERVICE_URL: http://kong:8000
     expose:
       - "8082"
@@ -90,13 +101,16 @@ services:
       KONG_DNS_VALID_TTL: "10"
       # Port public réel, transmis aux services dans X-Forwarded-Port (en-têtes Location corrects)
       KONG_PORT_MAPS: "8100:8000"
-      # Le plugin pre-function (sandbox Lua) peut charger le décodeur JWT de Kong
+      # ÉTAPE 6 — le code Lua du plugin pre-function tourne dans un bac à sable : on l'autorise à charger
+      # le décodeur de jetons de Kong, dont il a besoin pour lire sub et les rôles.
       KONG_UNTRUSTED_LUA_SANDBOX_REQUIRES: kong.plugins.jwt.jwt_parser
       # Status API : expose /metrics (plugin prometheus) sur le réseau interne uniquement
       KONG_STATUS_LISTEN: 0.0.0.0:8007
     volumes:
       - ./kong/kong.yml:/kong/kong.yml:ro
     ports:
+      # 8100 : le proxy, seule porte d'entrée de l'API pour le navigateur.
+      # 8101 : l'API d'administration de Kong, accessible seulement depuis la machine (127.0.0.1).
       - "8100:8000"
       - "127.0.0.1:8101:8001"
     depends_on:

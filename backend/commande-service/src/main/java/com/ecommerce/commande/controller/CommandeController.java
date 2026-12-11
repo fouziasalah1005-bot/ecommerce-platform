@@ -14,15 +14,13 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import java.net.URI;
 import java.util.List;
 
-/**
- * Ressource REST {@code /api/commandes}.
- * <pre>
- * GET    /api/commandes?clientId=…   collection (filtre optionnel)
- * POST   /api/commandes                    création
- * GET    /api/commandes/{id}               lecture
- * PATCH  /api/commandes/{id}               modification partielle (statut)
- * </pre>
- */
+// ÉTAPE 7 — Dernier contrôle avant le code métier : l'AUTORISATION.
+// Quand une méthode est appelée, l'utilisateur est déjà connu (GatewayAuthenticationFilter).
+// Chaque @PreAuthorize est évalué AVANT la méthode : s'il est faux, Spring répond 403 et la méthode ne s'exécute pas.
+// Dans ces expressions :
+//   - hasRole('X')        : l'utilisateur a-t-il le rôle X ? (rôles venus de X_ROLE_ID) ;
+//   - authentication.name : son sub (venu de X_USER_ID) ;
+//   - #nom                : la valeur du paramètre de la méthode qui porte ce nom.
 @RestController
 @RequestMapping("/api/commandes")
 public class CommandeController {
@@ -35,17 +33,17 @@ public class CommandeController {
         this.commandeService = commandeService;
     }
 
-    /**
-     * Collection des commandes. L'admin peut tout lister ;
-     * un client doit filtrer sur lui-même ({@code ?clientId=<son identifiant>}).
-     */
+    // ADMIN : peut tout lister, avec ou sans filtre.
+    // CLIENT : doit filtrer sur lui-même. "#clientId == authentication.name" compare le paramètre ?clientId=
+    // avec SON sub. Demander les commandes d'un autre client, ou toutes les commandes, donne 403.
     @GetMapping
     @PreAuthorize("hasRole('ADMIN') or (hasRole('CLIENT') and #clientId == authentication.name)")
     public List<CommandeResponse> rechercher(@RequestParam(required = false) String clientId) {
         return commandeService.rechercher(clientId);
     }
 
-    /** Le client crée une commande à son nom. */
+    // Le propriétaire est authentication.getName(), donc le sub fourni par Kong, jamais une valeur du corps
+    // de la requête : un client ne peut pas créer une commande au nom de quelqu'un d'autre.
     @PostMapping
     @PreAuthorize("hasRole('CLIENT')")
     public ResponseEntity<CommandeResponse> creer(@Valid @RequestBody CommandeRequest request,
@@ -56,7 +54,8 @@ public class CommandeController {
         return ResponseEntity.created(location).body(commande);
     }
 
-    /** Détail : l'admin et le micro-service paiement voient tout, le client uniquement ses commandes. */
+    // ADMIN et SERVICE (paiement-service, ÉTAPE 8) voient toutes les commandes ;
+    // un CLIENT seulement les siennes (contrôle d'appartenance de CommandeSecurity).
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'SERVICE') or "
             + "(hasRole('CLIENT') and @commandeSecurity.estProprietaire(#id, authentication))")
@@ -64,13 +63,10 @@ public class CommandeController {
         return commandeService.trouverParId(id);
     }
 
-    /**
-     * Modification du statut :
-     * <ul>
-     *     <li>{@code PAYEE} : uniquement par le micro-service paiement (rôle SERVICE) ;</li>
-     *     <li>{@code ANNULEE} : uniquement par le client propriétaire de la commande.</li>
-     * </ul>
-     */
+    // La règle dépend aussi du statut demandé (#request.statut()) :
+    //   - PAYEE   : seulement le rôle SERVICE, c'est-à-dire paiement-service avec son propre jeton (ÉTAPE 8).
+    //               Un client ne peut donc pas marquer sa commande payée sans payer ;
+    //   - ANNULEE : seulement le client propriétaire de la commande.
     @PatchMapping("/{id}")
     @PreAuthorize("(hasRole('SERVICE') and #request.statut() == " + STATUT + ".PAYEE) or "
             + "(hasRole('CLIENT') and #request.statut() == " + STATUT + ".ANNULEE "

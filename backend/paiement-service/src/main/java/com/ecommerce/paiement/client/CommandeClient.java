@@ -11,14 +11,13 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-/**
- * Client HTTP de commande-service.
- * <ul>
- *     <li>{@link #recupererPourUtilisateur} : relaie le jeton de l'utilisateur, ce sont donc ses droits
- *     (règles {@code @PreAuthorize} de commande-service) qui s'appliquent ;</li>
- *     <li>{@link #marquerPayee} : utilise le jeton technique client_credentials (rôle SERVICE).</li>
- * </ul>
- */
+// ÉTAPE 8 — Appels de paiement-service vers commande-service. Un service n'est pas un navigateur :
+// il doit lui aussi présenter un jeton, et l'appel passe par Kong comme les autres (ÉTAPE 6 puis 7 côté commande).
+// Deux identités différentes selon l'appel :
+//   1. recupererPourUtilisateur : avec le jeton DE L'UTILISATEUR. commande-service voit donc le client lui-même
+//      et applique ses règles : si la commande n'est pas à lui, il répond 403, converti ici en refus du paiement ;
+//   2. marquerPayee : avec le jeton DU SERVICE (rôle SERVICE). Seul ce rôle a le droit de passer une commande
+//      à PAYEE : le client ne peut pas le faire lui-même.
 @Component
 public class CommandeClient {
 

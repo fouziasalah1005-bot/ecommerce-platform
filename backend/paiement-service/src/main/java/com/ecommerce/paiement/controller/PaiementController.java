@@ -13,14 +13,8 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import java.net.URI;
 import java.util.List;
 
-/**
- * Ressource REST {@code /api/paiements}.
- * <pre>
- * GET   /api/paiements?clientId=…&amp;commandeId=…   collection (filtres optionnels)
- * POST  /api/paiements                                   création (paiement d'une commande)
- * GET   /api/paiements/{id}                              lecture
- * </pre>
- */
+// ÉTAPE 7 — Autorisation des paiements, même principe que CommandeController :
+// hasRole('X') lit les rôles venus de X_ROLE_ID, authentication.name est le sub venu de X_USER_ID.
 @RestController
 @RequestMapping("/api/paiements")
 public class PaiementController {
@@ -31,10 +25,7 @@ public class PaiementController {
         this.paiementService = paiementService;
     }
 
-    /**
-     * Collection des paiements. L'admin peut tout lister ;
-     * un client doit filtrer sur lui-même ({@code ?clientId=<son identifiant>}).
-     */
+    // ADMIN : tout ; CLIENT : uniquement ?clientId=<son propre sub>, sinon 403.
     @GetMapping
     @PreAuthorize("hasRole('ADMIN') or (hasRole('CLIENT') and #clientId == authentication.name)")
     public List<PaiementResponse> rechercher(@RequestParam(required = false) String clientId,
@@ -42,7 +33,8 @@ public class PaiementController {
         return paiementService.rechercher(clientId, commandeId);
     }
 
-    /** Le client paie une de ses commandes (l'appartenance est contrôlée par commande-service). */
+    // Ici on vérifie seulement le rôle CLIENT. Savoir si la commande lui appartient est décidé par commande-service,
+    // que paiement-service interroge avec le jeton de l'utilisateur (ÉTAPE 8, voir CommandeClient).
     @PostMapping
     @PreAuthorize("hasRole('CLIENT')")
     public ResponseEntity<PaiementResponse> payer(@Valid @RequestBody PaiementRequest request) {
@@ -52,7 +44,8 @@ public class PaiementController {
         return ResponseEntity.created(location).body(paiement);
     }
 
-    /** Détail : l'admin voit tout, le client uniquement ses paiements (contrôle sur l'objet renvoyé). */
+    // @PostAuthorize s'évalue APRÈS la méthode, sur l'objet renvoyé (returnObject) : on lit le paiement, puis on
+    // vérifie que son clientId est le sub de l'utilisateur. Sinon 403, et l'objet n'est pas renvoyé.
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
     @PostAuthorize("hasRole('ADMIN') or returnObject.clientId() == authentication.name")

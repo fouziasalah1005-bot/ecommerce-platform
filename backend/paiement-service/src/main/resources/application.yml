@@ -16,7 +16,8 @@ spring:
     open-in-view: false
   security:
     oauth2:
-      # Côté "client" : obtention d'un jeton client_credentials pour appeler commande-service
+      # ÉTAPE 8 — paiement-service est ici un CLIENT OAuth2 de Keycloak (client confidentiel "paiement-service").
+      # Avec son id et son secret, il obtient un jeton client_credentials (rôle SERVICE) sur token-uri.
       client:
         registration:
           keycloak:
@@ -28,11 +29,13 @@ spring:
           keycloak:
             token-uri: ${KEYCLOAK_TOKEN_URI:http://localhost:8080/realms/ecommerce/protocol/openid-connect/token}
 
-# Les appels vers commande-service passent par Kong, qui vérifie le jeton et pose les en-têtes d'identité
+# ÉTAPE 8 — l'adresse de commande-service est celle de KONG : même un appel entre services passe par la gateway,
+# qui vérifie le jeton et pose les en-têtes d'identité. Aucun service ne fait confiance à un autre sans jeton.
 commande-service:
   url: ${COMMANDE_SERVICE_URL:http://localhost:8100}
 
-# Secret partagé avec Kong : prouve que les en-têtes d'identité viennent de la gateway
+# ÉTAPE 7 — doit être égal à la valeur de X-Gateway-Secret posée par Kong. Lu par GatewayAuthenticationFilter :
+# sans ce secret, les en-têtes X_USER_ID / X_ROLE_ID sont ignorés et la requête reste anonyme (401).
 gateway:
   shared-secret: ${GATEWAY_SHARED_SECRET:dev-gateway-secret-change-me}
 

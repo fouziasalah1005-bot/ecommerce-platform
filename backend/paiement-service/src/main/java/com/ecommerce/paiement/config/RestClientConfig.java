@@ -23,14 +23,18 @@ public class RestClientConfig {
 
     private static final String KEYCLOAK_REGISTRATION_ID = "keycloak";
 
-    /** Principal technique : le jeton client_credentials est partagé et non lié à un utilisateur. */
+    // Le jeton du service n'appartient à aucun utilisateur : Spring le range sous ce nom technique,
+    // et le même jeton est réutilisé pour tous les appels tant qu'il n'a pas expiré.
     private static final Authentication SERVICE_PRINCIPAL = new AnonymousAuthenticationToken(
             "paiement-service", "paiement-service", AuthorityUtils.createAuthorityList("ROLE_SERVICE"));
 
     @Value("${commande-service.url}")
     private String commandeServiceUrl;
 
-    /** Obtient (et met en cache / renouvelle) les jetons client_credentials auprès de Keycloak. */
+    // ÉTAPE 8 — Flux "client_credentials" : le service s'authentifie lui-même auprès de Keycloak avec son
+    // client_id et son client_secret (application.yml), sans aucun utilisateur ni navigateur.
+    // Keycloak renvoie un jeton dont le sub est le compte de service "service-account-paiement-service",
+    // avec le rôle SERVICE. Spring garde ce jeton en mémoire et en redemande un quand il expire.
     @Bean
     OAuth2AuthorizedClientManager authorizedClientManager(ClientRegistrationRepository clientRegistrationRepository,
                                                           OAuth2AuthorizedClientService authorizedClientService) {
@@ -40,11 +44,9 @@ public class RestClientConfig {
         return manager;
     }
 
-    /**
-     * Appels avec le jeton de l'utilisateur courant (token relay) : on recopie l'en-tête
-     * {@code Authorization} reçu de Kong. L'appel repasse par Kong, qui le revérifie
-     * et pose les en-têtes d'identité de l'utilisateur pour commande-service.
-     */
+    // ÉTAPE 8 — "Token relay" : on recopie l'en-tête Authorization de la requête reçue (celle du navigateur,
+    // transmise par Kong) sur l'appel vers commande-service. Kong revérifie ce jeton, puis pose X_USER_ID et
+    // X_ROLE_ID de l'utilisateur : commande-service applique alors les droits du client, pas ceux du service.
     @Bean
     RestClient commandeUserRestClient(RestClient.Builder builder) {
         ClientHttpRequestInterceptor tokenRelay = (request, body, execution) -> {
@@ -59,7 +61,8 @@ public class RestClientConfig {
         return builder.clone().baseUrl(commandeServiceUrl).requestInterceptor(tokenRelay).build();
     }
 
-    /** Appels avec le jeton technique du micro-service (client_credentials, rôle SERVICE), via Kong. */
+    // ÉTAPE 8 — Appels avec le jeton du service : l'intercepteur OAuth2 de Spring ajoute
+    // "Authorization: Bearer <jeton du service>" en l'obtenant auprès de Keycloak si besoin.
     @Bean
     RestClient commandeServiceRestClient(RestClient.Builder builder, OAuth2AuthorizedClientManager authorizedClientManager) {
         var oauth2 = new OAuth2ClientHttpRequestInterceptor(authorizedClientManager);

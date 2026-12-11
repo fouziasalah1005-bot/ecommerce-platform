@@ -2,10 +2,9 @@ package com.ecommerce.commande.security;
 
 import org.springframework.security.core.AuthenticatedPrincipal;
 
-/**
- * Principal de l'objet {@code Authentication} : l'utilisateur tel que transmis par Kong.
- * {@link #getName()} renvoie son identifiant (claim {@code sub}), donc {@code authentication.getName()} aussi.
- */
+// ÉTAPE 7 — Le "principal" : la représentation de l'utilisateur connecté dans Spring Security.
+// Il ne contient que le sub reçu de Kong. getName() le renvoie : partout où le code ou une règle @PreAuthorize
+// lit authentication.name, il obtient donc le sub de l'utilisateur.
 public record GatewayUser(String id) implements AuthenticatedPrincipal {
 
     @Override

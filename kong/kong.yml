@@ -1,15 +1,30 @@
+# ÉTAPE 6 — Kong, la gateway : toutes les requêtes d'API du navigateur arrivent ici.
+#
+# Kong tourne en mode "DB-less" : pas de base de données, toute sa configuration est dans ce fichier,
+# lu au démarrage. Pour modifier son comportement, on modifie ce fichier et on redémarre Kong.
+#
+# Rôle dans le flux : Keycloak AUTHENTIFIE (il émet le jeton), Kong CONTRÔLE (il vérifie le jeton
+# et transmet l'identité), le backend AUTORISE (il décide ce que l'utilisateur a le droit de faire).
+#
+# Pour une requête, Kong fait dans l'ordre :
+#   1. choisir la route d'après le chemin (et la méthode), donc le micro-service de destination ;
+#   2. exécuter les plugins dans l'ordre de leur PRIORITÉ (le plus grand nombre d'abord) :
+#        pre-function (1000000) → cors (2000) → jwt (1450) → rate-limiting (910) → prometheus (13)
+#   3. si aucun plugin n'a répondu à sa place (401, 429…), transmettre la requête au micro-service.
+# L'ordre d'écriture dans ce fichier ne compte pas : seule la priorité, fixée dans le code de chaque plugin, décide.
+
 _format_version: "3.0"
 _transform: true
 
-# ---------------------------------------------------------------
-# Services exposés derrière la gateway (Kong OSS, mode DB-less)
-# ---------------------------------------------------------------
+# Un "service" = un micro-service de destination. Une "route" = les requêtes qui y mènent.
 services:
   - name: commande-service
+    # Nom Docker interne : seul Kong peut joindre commande-service, dont le port n'est pas publié sur la machine.
     url: http://commande-service:8081
     routes:
       - name: commandes-route
         paths: ["/api/commandes"]
+        # strip_path: false → le chemin est transmis tel quel (/api/commandes/12), car le backend attend le préfixe /api.
         strip_path: false
 
   - name: paiement-service
@@ -18,8 +33,9 @@ services:
       - name: paiements-route
         paths: ["/api/paiements"]
         strip_path: false
-      # Route plus précise (méthode POST) : Kong la préfère à paiements-route pour un paiement.
-      # Son rate-limiting REMPLACE le global (Kong n'exécute qu'une instance d'un plugin par requête).
+      # Même chemin, mais limité à POST : pour un paiement, Kong choisit cette route, plus précise que la précédente.
+      # Un plugin déclaré sur une route remplace le plugin global du même nom pour cette route :
+      # les paiements ont donc leur propre limite, plus stricte (5 par minute au lieu de 120).
       - name: paiements-creation-route
         paths: ["/api/paiements"]
         methods: [POST]
@@ -36,53 +52,75 @@ services:
               error_code: 429
               error_message: "Trop de tentatives de paiement : réessayez dans une minute"
 
-# ---------------------------------------------------------------
-# Plugins globaux
-# ---------------------------------------------------------------
+# Plugins globaux : ils s'appliquent à toutes les routes.
 plugins:
-  # CORS : autorise le front Angular (le preflight OPTIONS est traité ici, avant le JWT)
+  # CORS. Le front (localhost:4200) et Kong (localhost:8100) n'ont pas la même "origine" (port différent) :
+  # le navigateur refuse alors de laisser le JavaScript lire la réponse, sauf si Kong l'autorise explicitement.
+  # Avant un appel avec l'en-tête Authorization, le navigateur envoie d'abord une requête OPTIONS (le "preflight")
+  # pour demander la permission. Le plugin cors y répond lui-même, sans jeton et sans appeler le backend.
   - name: cors
     config:
       origins: ["http://localhost:4200"]
       methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+      # En-têtes que le front a le droit d'ENVOYER. Authorization est indispensable pour le jeton,
+      # Content-Type pour envoyer du JSON.
       headers: [Authorization, Content-Type, Accept, X-Correlation-ID]
-      # Le front peut lire Retry-After et les compteurs du rate limiting
+      # En-têtes que le JavaScript du front a le droit de LIRE dans la réponse. Sans cette liste,
+      # le navigateur les cache : le front ne pourrait pas afficher le délai Retry-After d'un 429 (ÉTAPE 9).
       exposed_headers: [X-Correlation-ID, Retry-After, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset]
       credentials: true
+      # Le navigateur garde la réponse au preflight 1 h et ne la redemande pas à chaque appel.
       max_age: 3600
 
-  # Vérification du JWT émis par Keycloak (signature RS256 + expiration).
-  # Le claim "iss" sert à retrouver le consumer et sa clé publique.
+  # Vérification du jeton : c'est ici que Kong décide si la requête est authentifiée.
+  # Le plugin lit "Authorization: Bearer <jeton>" puis :
+  #   1. lit le claim "iss" (l'émetteur, ex. http://localhost:8080/realms/ecommerce) SANS faire encore confiance au jeton ;
+  #   2. cherche le jwt_secret dont la "key" est EXACTEMENT égale à iss (voir "consumers" en bas du fichier).
+  #      Aucun ne correspond → 401 : le jeton vient d'un autre serveur ;
+  #   3. vérifie la signature RS256 avec la clé publique de ce jwt_secret. Si un seul caractère du jeton
+  #      a été modifié (rôle ajouté, sub changé…), la signature ne correspond plus → 401 ;
+  #   4. vérifie "exp" : jeton expiré → 401.
+  # En cas de 401, la requête s'arrête ici : le micro-service n'est jamais appelé.
+  # Le plugin jwt de Kong OSS ne télécharge PAS les clés publiques de Keycloak (JWKS) : la clé est copiée
+  # en dur plus bas. C'est pourquoi le realm utilise une paire de clés fixe : si Keycloak en générait
+  # une nouvelle, Kong refuserait tous les jetons.
   - name: jwt
     config:
       key_claim_name: iss
       claims_to_verify: [exp]
       header_names: [authorization]
+      # Le preflight OPTIONS ne contient jamais de jeton : on ne le vérifie pas (le plugin cors y a déjà répondu).
       run_on_preflight: false
 
-  # Rate limiting PAR UTILISATEUR (compteur par X_USER_ID = claim sub du jeton).
-  # Par défaut Kong compte par consumer : ici tous les jetons ont le même consumer
-  # (le realm), donc tous les utilisateurs partageraient un seul compteur.
+  # Limitation du nombre de requêtes, PAR UTILISATEUR : le compteur est indexé par l'en-tête X_USER_ID,
+  # c'est-à-dire le sub du jeton, posé par pre-function. Une valeur envoyée par le client est effacée avant.
+  # Pourquoi pas le réglage par défaut (par consumer) ? Tous les jetons du realm correspondent au MÊME consumer :
+  # tous les utilisateurs partageraient alors un seul compteur.
+  # Au-delà de la limite : 429 + en-tête Retry-After, et le backend n'est pas appelé.
   - name: rate-limiting
     config:
       minute: 120
       hour: 2000
       limit_by: header
       header_name: X_USER_ID
-      policy: local              # compteurs en mémoire du nœud Kong (redis si plusieurs nœuds)
-      fault_tolerant: true       # si le stockage des compteurs tombe, on laisse passer
-      hide_client_headers: false # renvoie RateLimit-Limit / Remaining / Reset au client
+      # Compteurs en mémoire de Kong. Avec plusieurs instances de Kong, il faudrait un stockage commun (redis).
+      policy: local
+      # Si le stockage des compteurs est en panne, on laisse passer plutôt que de bloquer tout le site.
+      fault_tolerant: true
+      # Renvoie RateLimit-Limit / RateLimit-Remaining / RateLimit-Reset au client.
+      hide_client_headers: false
       error_code: 429
       error_message: "Trop de requêtes : réessayez dans quelques instants"
 
+  # Donne un identifiant unique à chaque requête (X-Correlation-ID), transmis au backend et renvoyé au client :
+  # pratique pour retrouver une même requête dans les logs de Kong et du micro-service.
   - name: correlation-id
     config:
       header_name: X-Correlation-ID
       generator: uuid
       echo_downstream: true
 
-  # Monitoring : compteurs de requêtes par service / code HTTP, latences et volume échangé.
-  # Exposés sur le Status API (kong:8007/metrics, réseau Docker interne), lus par Prometheus.
+  # Métriques (nombre de requêtes, codes HTTP, latences) lues par Prometheus. Sans rôle dans l'authentification.
   - name: prometheus
     config:
       status_code_metrics: true
@@ -90,49 +128,58 @@ plugins:
       bandwidth_metrics: true
       upstream_health_metrics: true
 
-  # Propagation de l'identité vers les micro-services.
-  # pre-function s'exécute EN PREMIER (priorité 1000000), avant jwt (1450) et rate-limiting (910) :
-  # X_USER_ID est donc disponible pour compter les requêtes par utilisateur.
-  # C'est sûr : jwt vérifie ensuite ce même jeton (signature + exp) et répond 401 s'il est invalide,
-  # la requête et ces en-têtes n'atteignent alors jamais le micro-service.
-  #   1. supprime tout en-tête d'identité envoyé par le client (anti-usurpation) ;
-  #   2. décode le jeton et transmet X_USER_ID (claim sub) et X_ROLE_ID (realm_access.roles, séparés par des virgules) ;
-  #   3. ajoute X-Gateway-Secret : preuve pour le backend que la requête vient de Kong.
+  # Transmission de l'identité au backend. Le backend ne lit jamais le jeton : il reçoit des en-têtes simples.
+  # pre-function a la priorité la plus haute (1000000) : il s'exécute AVANT jwt. C'est voulu, pour que X_USER_ID
+  # existe déjà quand rate-limiting compte les requêtes. C'est sans risque, parce que jwt vérifie ensuite
+  # ce même jeton : s'il est faux, Kong répond 401 et ces en-têtes ne partent jamais vers le backend.
   - name: pre-function
     config:
       access:
         - |
           local jwt_parser = require "kong.plugins.jwt.jwt_parser"
 
-          -- Kong accepte les en-têtes contenant « _ » (underscores_in_headers on) et nginx confond
-          -- X_USER_ID et X-User-Id (même variable $http_x_user_id) : on efface donc les deux graphies.
+          -- 1. Anti-usurpation : un client malveillant pourrait envoyer lui-même "X_ROLE_ID: ADMIN".
+          --    On efface donc toute valeur reçue du client avant de poser les nôtres.
+          --    On efface les deux graphies : nginx considère X_USER_ID et X-User-Id comme le même en-tête.
           for _, header in ipairs({ "X_USER_ID", "X-User-Id", "X_ROLE_ID", "X-Role-Id", "X-Gateway-Secret" }) do
             kong.service.request.clear_header(header)
           end
 
+          -- 2. Récupère le jeton dans "Authorization: Bearer <jeton>". Pas de jeton : on s'arrête là,
+          --    et le plugin jwt répondra 401 juste après.
           local authorization = kong.request.get_header("authorization") or ""
           local token = authorization:match("^[Bb]earer%s+(.+)$")
           if not token then
             return
           end
 
+          -- 3. DÉCODE le jeton (lecture du contenu), sans vérifier sa signature : c'est le travail du plugin jwt.
           local jwt, err = jwt_parser:new(token)
           if err then
-            return -- jeton illisible : le plugin jwt répondra 401
+            return
           end
 
+          -- 4. Pose les en-têtes que le backend lira (ÉTAPE 7) :
+          --    X_USER_ID        = sub, l'identifiant de l'utilisateur ;
+          --    X_ROLE_ID        = rôles du realm séparés par des virgules (ex. "CLIENT,offline_access") ;
+          --    X-Gateway-Secret = secret connu seulement de Kong et des micro-services. Il prouve au backend
+          --                       que la requête est bien passée par Kong, donc que l'identité a été vérifiée.
           local claims = jwt.claims
           local roles = (claims.realm_access and claims.realm_access.roles) or {}
           kong.service.request.set_header("X_USER_ID", claims.sub or "")
           kong.service.request.set_header("X_ROLE_ID", table.concat(roles, ","))
           kong.service.request.set_header("X-Gateway-Secret", "dev-gateway-secret-change-me")
 
-# ---------------------------------------------------------------
-# Consumer = l'émetteur Keycloak (realm ecommerce)
-# ---------------------------------------------------------------
+# Consumer = "qui a le droit d'émettre des jetons acceptés par Kong". Ici, un seul : notre realm Keycloak.
+# Chaque jwt_secret associe un émetteur (key = valeur exacte du claim iss) à sa clé publique.
+# Le "iss" doit correspondre AU CARACTÈRE PRÈS : http au lieu de https, un port ou un "/" de plus,
+# et Kong ne trouve plus l'émetteur → 401.
+# La clé PUBLIQUE permet seulement de VÉRIFIER une signature. Seul Keycloak possède la clé PRIVÉE,
+# la seule capable de SIGNER : personne d'autre ne peut fabriquer un jeton que Kong accepterait.
 consumers:
   - username: keycloak-realm-ecommerce
     jwt_secrets:
+      # Émetteur en local (Docker Compose) : Keycloak sur http://localhost:8080.
       - key: http://localhost:8080/realms/ecommerce
         algorithm: RS256
         rsa_public_key: |
@@ -145,7 +192,7 @@ consumers:
           BjxH6ET6VeO7op+zDzUnsrT9/7KQqj1hNlfM2FS489uLM8uvfwMTPkFzB9nzuOKJ
           TQIDAQAB
           -----END PUBLIC KEY-----
-      # Même realm déployé sur EKS (https://fouzia-ecommerce.check-consulting.net) : autre émetteur, même clé
+      # Émetteur sur EKS : même realm et même clé, mais une autre URL, donc un autre iss.
       - key: https://fouzia-ecommerce.check-consulting.net/auth/realms/ecommerce
         algorithm: RS256
         rsa_public_key: |

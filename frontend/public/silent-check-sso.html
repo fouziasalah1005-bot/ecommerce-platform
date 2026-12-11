@@ -1,6 +1,13 @@
 <!doctype html>
 <html>
   <body>
+    <!--
+      ÉTAPE 2, cas b — Page chargée dans une iframe invisible par keycloak-js (option check-sso).
+      L'iframe part chez Keycloak. S'il reconnaît son cookie de session, il redirige vers cette page
+      avec un code dans l'URL. La page transmet simplement cette URL à l'application parente (postMessage,
+      limité à notre propre origine), et keycloak-js échange le code contre les jetons.
+      L'utilisateur est ainsi reconnecté sans voir la page de connexion.
+    -->
     <script>
       parent.postMessage(location.href, location.origin);
     </script>
