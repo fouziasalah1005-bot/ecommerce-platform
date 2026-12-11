@@ -7,7 +7,17 @@ import { appSettings } from '../config';
  *  - Authorization Code Flow + PKCE (S256) avec le client public "ecommerce-frontend"
  *  - SSO silencieux au démarrage (check-sso)
  *  - rafraîchissement automatique du jeton avant chaque appel API
+ *  - jetons conservés dans le sessionStorage : un rechargement de page les réutilise
+ *    (supprimés à la déconnexion et à la fermeture de l'onglet)
  */
+const CLE_JETONS = 'ecommerce.jetons';
+
+interface JetonsStockes {
+  token: string;
+  refreshToken: string;
+  idToken?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly keycloak = new Keycloak({
@@ -26,7 +36,13 @@ export class AuthService {
 
   async init(): Promise<void> {
     try {
+      const jetons = this.lireJetons();
       const ok = await this.keycloak.init({
+        // Jetons du sessionStorage : keycloak-js les renouvelle (refresh token) ;
+        // s'ils ne sont plus valides, il retombe sur le SSO silencieux (check-sso).
+        token: jetons?.token,
+        refreshToken: jetons?.refreshToken,
+        idToken: jetons?.idToken,
         onLoad: 'check-sso',
         pkceMethod: 'S256',
         silentCheckSsoRedirectUri: `${window.location.origin}/silent-check-sso.html`,
@@ -37,6 +53,8 @@ export class AuthService {
       this.keycloak.onTokenExpired = () => this.keycloak.updateToken(30).catch(() => this.login());
       if (ok) {
         this.syncState();
+      } else {
+        sessionStorage.removeItem(CLE_JETONS);
       }
     } catch (e) {
       console.error('Keycloak indisponible', e);
@@ -54,6 +72,7 @@ export class AuthService {
   }
 
   logout(): Promise<void> {
+    sessionStorage.removeItem(CLE_JETONS);
     return this.keycloak.logout({ redirectUri: window.location.origin });
   }
 
@@ -81,5 +100,25 @@ export class AuthService {
     this.username.set((parsed?.['preferred_username'] as string) ?? null);
     this.userId.set(parsed?.sub ?? null);
     this.roles.set(parsed?.realm_access?.roles ?? []);
+    this.sauverJetons();
+  }
+
+  /** Copie les jetons courants dans le sessionStorage (ou les efface si l'utilisateur est déconnecté). */
+  private sauverJetons(): void {
+    const { token, refreshToken, idToken, authenticated } = this.keycloak;
+    if (authenticated && token && refreshToken) {
+      const jetons: JetonsStockes = { token, refreshToken, idToken };
+      sessionStorage.setItem(CLE_JETONS, JSON.stringify(jetons));
+    } else {
+      sessionStorage.removeItem(CLE_JETONS);
+    }
+  }
+
+  private lireJetons(): JetonsStockes | null {
+    try {
+      return JSON.parse(sessionStorage.getItem(CLE_JETONS) ?? 'null') as JetonsStockes | null;
+    } catch {
+      return null;
+    }
   }
 }
