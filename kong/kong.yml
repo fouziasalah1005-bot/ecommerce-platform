@@ -35,7 +35,7 @@ services:
         strip_path: false
       # Même chemin, mais limité à POST : pour un paiement, Kong choisit cette route, plus précise que la précédente.
       # Un plugin déclaré sur une route remplace le plugin global du même nom pour cette route :
-      # les paiements ont donc leur propre limite, plus stricte (5 par minute au lieu de 120).
+      # les paiements ont donc leur propre limite, plus stricte (5 par minute au lieu de 50).
       - name: paiements-creation-route
         paths: ["/api/paiements"]
         methods: [POST]
@@ -99,7 +99,7 @@ plugins:
   # Au-delà de la limite : 429 + en-tête Retry-After, et le backend n'est pas appelé.
   - name: rate-limiting
     config:
-      minute: 120
+      minute: 50
       hour: 2000
       limit_by: header
       header_name: X_USER_ID

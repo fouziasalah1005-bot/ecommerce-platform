@@ -117,7 +117,7 @@ curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8100/api/commandes   
 
 | Portée | Limite | Compté par |
 |---|---|---|
-| Toutes les routes (plugin global) | 120 req/min, 2000 req/h | utilisateur (`X_USER_ID` = claim `sub`) |
+| Toutes les routes (plugin global) | 50 req/min, 2000 req/h | utilisateur (`X_USER_ID` = claim `sub`) |
 | `POST /api/paiements` (route `paiements-creation-route`) | 5 req/min, 30 req/h | utilisateur |
 
 - Au-delà : **429** avec `Retry-After` et un message en français ; chaque réponse porte `RateLimit-Limit` / `RateLimit-Remaining` / `RateLimit-Reset` (exposés en CORS, lus par le front).
