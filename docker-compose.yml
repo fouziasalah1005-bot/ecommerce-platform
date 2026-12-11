@@ -90,7 +90,7 @@ services:
       KONG_DNS_VALID_TTL: "10"
       # Port public réel, transmis aux services dans X-Forwarded-Port (en-têtes Location corrects)
       KONG_PORT_MAPS: "8100:8000"
-      # Le plugin post-function (sandbox Lua) peut charger le décodeur JWT de Kong
+      # Le plugin pre-function (sandbox Lua) peut charger le décodeur JWT de Kong
       KONG_UNTRUSTED_LUA_SANDBOX_REQUIRES: kong.plugins.jwt.jwt_parser
       # Status API : expose /metrics (plugin prometheus) sur le réseau interne uniquement
       KONG_STATUS_LISTEN: 0.0.0.0:8007

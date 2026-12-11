@@ -72,7 +72,12 @@ export function messageErreur(err: unknown): string {
   if (err instanceof HttpErrorResponse) {
     if (err.status === 0) return 'Gateway injoignable (Kong est-il démarré ?)';
     if (err.status === 401) return 'Non authentifié (jeton refusé par la gateway ou le service)';
-    if (err.status === 429) return 'Trop de requêtes (rate limiting Kong)';
+    if (err.status === 429) {
+      // Retry-After (en secondes) est envoyé par le plugin rate-limiting de Kong
+      const delai = Number(err.headers.get('Retry-After'));
+      const message = (err.error as { message?: string } | null)?.message ?? 'Trop de requêtes';
+      return delai > 0 ? `${message} (encore ${delai} s).` : message;
+    }
     const body = err.error as { detail?: string; message?: string } | null;
     return body?.detail ?? body?.message ?? `Erreur ${err.status}`;
   }

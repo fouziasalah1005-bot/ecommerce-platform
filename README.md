@@ -25,7 +25,7 @@
 1. **Connexion** : Angular (client public `ecommerce-frontend`) redirige vers Keycloak — *Authorization Code Flow + PKCE S256*. Au démarrage, un SSO silencieux (`check-sso`) restaure la session si elle existe.
 2. **Appel API** : l'intercepteur HTTP rafraîchit le jeton si besoin (`updateToken(30)`) et ajoute `Authorization: Bearer <access_token>` à chaque appel vers `http://localhost:8100/api/...`.
 3. **Gateway Kong** (DB-less, `kong/kong.yml`) : traite le preflight CORS, vérifie la **signature RS256** et l'**expiration** du JWT (plugin `jwt`, le claim `iss` désigne le consumer qui porte la clé publique du realm), applique un rate limiting et ajoute un `X-Correlation-ID`. Un jeton absent ou invalide est rejeté en 401 sans atteindre les services.
-   Ensuite, le plugin `post-function` (Lua, exécuté **après** `jwt`) **propage l'identité** :
+   Le plugin `pre-function` (Lua, exécuté **en premier**, avant `jwt` qui vérifie ensuite ce même jeton et répond 401 s'il est invalide) **propage l'identité** :
    - il **supprime** tout en-tête `X-User-*` / `X-Gateway-Secret` envoyé par le client (anti-usurpation) ;
    - il décode le jeton et ajoute `X-User-Id` (`sub`), `X-User-Name` (`preferred_username`), `X-User-Roles` (`realm_access.roles`, séparés par des virgules) ;
    - il ajoute `X-Gateway-Secret`, un secret partagé qui prouve au backend que la requête a traversé Kong.
@@ -112,6 +112,19 @@ curl -i http://localhost:8100/api/commandes                                  # 4
 curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8100/api/commandes/1 # 200 (rôle SERVICE), ou 404
 curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8100/api/commandes   # 403 (réservé à ADMIN)
 ```
+
+## Rate limiting (Kong)
+
+| Portée | Limite | Compté par |
+|---|---|---|
+| Toutes les routes (plugin global) | 120 req/min, 2000 req/h | utilisateur (`X-User-Id` = claim `sub`) |
+| `POST /api/paiements` (route `paiements-creation-route`) | 5 req/min, 30 req/h | utilisateur |
+
+- Au-delà : **429** avec `Retry-After` et un message en français ; chaque réponse porte `RateLimit-Limit` / `RateLimit-Remaining` / `RateLimit-Reset` (exposés en CORS, lus par le front).
+- Pourquoi `limit_by: header` ? Par défaut Kong compte par *consumer* ; or tous les jetons Keycloak ont le même consumer (le realm) : tous les utilisateurs partageraient un compteur.
+- `X-User-Id` est posé par `pre-function` (priorité 1000000) avant `rate-limiting` (910) ; une valeur envoyée par le client est effacée.
+- Les requêtes sans jeton valide sont rejetées par `jwt` (1450) **avant** le rate limiting : elles ne sont pas comptées.
+- `policy: local` : compteurs en mémoire du nœud Kong. Avec plusieurs nœuds, utiliser `policy: redis` pour un compteur partagé.
 
 ## Monitoring (Prometheus + Grafana)
 
