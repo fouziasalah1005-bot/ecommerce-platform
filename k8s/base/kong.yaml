@@ -41,8 +41,13 @@ spec:
             # Status API : /status (sondes) et /metrics (Prometheus)
             - name: KONG_STATUS_LISTEN
               value: 0.0.0.0:8007
+            # Format des logs d'accès avec [corr=... user=...], comme les logs Spring Boot (voir docker-compose.yml)
+            - name: KONG_NGINX_HTTP_LOG_FORMAT
+              value: >-
+                avec_correlation '$remote_addr [corr=$sent_http_x_correlation_id user=$http_x_user_id]
+                "$request" $status $body_bytes_sent ${request_time}s upstream=$upstream_addr ${upstream_response_time}s'
             - name: KONG_PROXY_ACCESS_LOG
-              value: /dev/stdout
+              value: /dev/stdout avec_correlation
             - name: KONG_PROXY_ERROR_LOG
               value: /dev/stderr
             - name: KONG_ADMIN_ERROR_LOG

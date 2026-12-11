@@ -93,7 +93,14 @@ services:
       KONG_DECLARATIVE_CONFIG: /kong/kong.yml
       KONG_PROXY_LISTEN: 0.0.0.0:8000
       KONG_ADMIN_LISTEN: 0.0.0.0:8001
-      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      # Format des logs d'accès : même repère [corr=... user=...] que les logs Spring Boot, pour suivre une requête
+      # de Kong jusqu'aux services (Grafana > E-commerce - Logs > Recherche). $$ = $ littéral pour Docker Compose.
+      #   corr : X-Correlation-ID renvoyé au client (posé par le plugin correlation-id)
+      #   user : X_USER_ID posé par la pre-function (le sub du jeton), "-" si la requête est refusée avant
+      KONG_NGINX_HTTP_LOG_FORMAT: >-
+        avec_correlation '$$remote_addr [corr=$$sent_http_x_correlation_id user=$$http_x_user_id]
+        "$$request" $$status $$body_bytes_sent $${request_time}s upstream=$$upstream_addr $${upstream_response_time}s'
+      KONG_PROXY_ACCESS_LOG: /dev/stdout avec_correlation
       KONG_ADMIN_ACCESS_LOG: /dev/stdout
       KONG_PROXY_ERROR_LOG: /dev/stderr
       KONG_ADMIN_ERROR_LOG: /dev/stderr
