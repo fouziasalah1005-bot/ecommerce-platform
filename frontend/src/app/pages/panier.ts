@@ -4,48 +4,67 @@ import { Router, RouterLink } from '@angular/router';
 import { messageErreur } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { PanierService } from '../core/panier.service';
+import { LignePanier } from '../layout/ligne-panier';
 
+/**
+ * Page panier, centrée : liste des articles à gauche, récapitulatif à droite (empilés sur mobile).
+ * Le récapitulatif reste visible pendant le défilement et porte l'action principale « Passer la commande ».
+ */
 @Component({
   selector: 'app-panier',
-  imports: [CurrencyPipe, RouterLink],
+  imports: [CurrencyPipe, RouterLink, LignePanier],
   template: `
-    <h1>Mon panier</h1>
-    @if (panier.lignes().length === 0) {
-      <p class="muted">Votre panier est vide. <a routerLink="/">Voir le catalogue</a></p>
-    } @else {
-      <table>
-        <thead><tr><th>Produit</th><th>Prix</th><th>Quantité</th><th>Sous-total</th><th><span class="sr-only">Actions</span></th></tr></thead>
-        <tbody>
-          @for (l of panier.lignes(); track l.produit) {
-            <tr>
-              <td>{{ l.produit }}</td>
-              <td>{{ l.prixUnitaire | currency: 'EUR' }}</td>
-              <td>
-                <div class="stepper" role="group" [attr.aria-label]="'Quantité de ' + l.produit">
-                  <button class="secondary" (click)="panier.changerQuantite(l.produit, -1)" [attr.aria-label]="'Retirer un ' + l.produit">−</button>
-                  <span>{{ l.quantite }}</span>
-                  <button class="secondary" (click)="panier.changerQuantite(l.produit, 1)" [attr.aria-label]="'Ajouter un ' + l.produit">+</button>
-                </div>
-              </td>
-              <td>{{ l.quantite * l.prixUnitaire | currency: 'EUR' }}</td>
-              <td><button class="icone" (click)="panier.retirer(l.produit)" [attr.aria-label]="'Supprimer ' + l.produit + ' du panier'" title="Supprimer">🗑</button></td>
-            </tr>
-          }
-        </tbody>
-      </table>
-      <div class="row total">
-        <a routerLink="/">← Continuer mes achats</a>
-        <span>Total : <strong>{{ panier.total() | currency: 'EUR' }}</strong></span>
-        @if (auth.isClient()) {
-          <button (click)="commander()" [disabled]="enCours()">Passer la commande</button>
-        } @else if (auth.authenticated()) {
-          <span class="muted">Seul un compte client peut passer commande.</span>
-        } @else {
-          <button (click)="auth.login('/panier')">Se connecter pour commander</button>
+    <section class="page-panier" aria-labelledby="titre-panier">
+      <h1 id="titre-panier">
+        Mon panier
+        @if (panier.nbArticles() > 0) {
+          <span class="muted titre-compte">({{ panier.nbArticles() }} article{{ panier.nbArticles() > 1 ? 's' : '' }})</span>
         }
-      </div>
-      @if (erreur()) { <p class="error">{{ erreur() }}</p> }
-    }
+      </h1>
+
+      @if (panier.lignes().length === 0) {
+        <div class="card etat-vide">
+          <div class="etat-vide-icone" aria-hidden="true">🛒</div>
+          <h2>Votre panier est vide</h2>
+          <p class="muted">Ajoutez des produits depuis le catalogue pour passer commande.</p>
+          <a routerLink="/" class="button">Voir le catalogue</a>
+        </div>
+      } @else {
+        <div class="panier-grille">
+          <div class="card panier-lignes">
+            @for (l of panier.lignes(); track l.produit) {
+              <app-ligne-panier [ligne]="l" />
+            }
+          </div>
+
+          <aside class="card recapitulatif" aria-labelledby="titre-recap">
+            <h2 id="titre-recap">Récapitulatif</h2>
+            <div class="row">
+              <span>Sous-total</span>
+              <span class="montant">{{ panier.total() | currency: 'EUR' }}</span>
+            </div>
+            <div class="row recap-total" aria-live="polite">
+              <span>Total</span>
+              <strong class="montant">{{ panier.total() | currency: 'EUR' }}</strong>
+            </div>
+
+            @if (erreur()) { <p class="error" role="alert">{{ erreur() }}</p> }
+
+            @if (auth.isClient()) {
+              <button type="button" class="pleine-largeur" (click)="commander()" [disabled]="enCours()">
+                {{ enCours() ? 'Commande en cours…' : 'Passer la commande' }}
+              </button>
+            } @else if (auth.authenticated()) {
+              <p class="muted petit">Seul un compte client peut passer commande.</p>
+            } @else {
+              <button type="button" class="pleine-largeur" (click)="auth.login('/panier')">Se connecter pour commander</button>
+              <p class="muted petit">Votre panier est conservé pendant la connexion.</p>
+            }
+            <a routerLink="/" class="lien-retour">← Continuer mes achats</a>
+          </aside>
+        </div>
+      }
+    </section>
   `,
 })
 export class PanierPage {

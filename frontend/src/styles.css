@@ -29,7 +29,7 @@ button, a.button { white-space: nowrap;
   padding: 8px 14px; cursor: pointer; font-size: 0.95rem; text-decoration: none; display: inline-block;
 }
 button:hover, a.button:hover { background: var(--primary-dark); }
-button:disabled { opacity: 0.6; cursor: wait; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
 button.secondary { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
 button.small { padding: 2px 8px; }
 button.link { background: none; color: var(--text); }
@@ -102,35 +102,98 @@ button.pleine-largeur { width: 100%; padding: 12px; font-size: 1rem; }
 .petit { font-size: 0.85rem; margin: 0; text-align: center; }
 
 .stepper { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.stepper button { border: none; border-radius: 0; padding: 4px 10px; min-width: 32px; }
-.stepper span { min-width: 28px; text-align: center; font-weight: 600; }
+.stepper button { border: none; border-radius: 0; padding: 0; min-width: 40px; min-height: 40px; font-size: 1.1rem; }
+.stepper button:disabled { background: #fff; }
+.stepper-valeur { min-width: 36px; text-align: center; font-weight: 600; }
 
-/* ---------- Mini-panier (tiroir latéral) ---------- */
-.tiroir-fond {
-  position: fixed; inset: 0; background: rgb(17 24 39 / 0.45); z-index: 50;
+/* ---------- Montants ---------- */
+/* Chiffres de même largeur : les montants s'alignent en colonne et ne « sautent » pas quand ils changent */
+.montant { font-variant-numeric: tabular-nums; white-space: nowrap; }
+a.button { text-align: center; }
+
+/* ---------- Ligne de panier (mini-panier et page /panier) ---------- */
+.ligne-panier {
+  display: grid; grid-template-columns: 1fr auto; grid-template-areas: "infos supprimer" "actions actions";
+  gap: 10px 12px; padding: 16px 0; border-bottom: 1px solid var(--border);
+}
+.ligne-panier:last-child { border-bottom: none; }
+.ligne-panier.mise-en-avant { background: #f0fdf4; margin: 0 -20px; padding: 16px 20px; }
+.ligne-infos { grid-area: infos; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ligne-nom { overflow-wrap: anywhere; }
+.ligne-infos .muted { font-size: 0.85rem; }
+.ligne-actions { grid-area: actions; display: flex; align-items: center; gap: 12px; }
+.ligne-actions .sous-total { margin-left: auto; font-size: 1.05rem; }
+button.lien-supprimer {
+  grid-area: supprimer; align-self: start; background: none; color: var(--muted);
+  padding: 6px 8px; font-size: 0.85rem; text-decoration: underline; text-underline-offset: 3px;
+}
+button.lien-supprimer:hover { background: #fef2f2; color: #b91c1c; }
+
+/* ---------- État vide ---------- */
+.etat-vide { text-align: center; padding: 40px 24px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.etat-vide h2 { margin: 0; font-size: 1.2rem; }
+.etat-vide p { margin: 0 0 8px; }
+.etat-vide-icone { font-size: 3rem; line-height: 1; opacity: 0.8; }
+
+/* ---------- Page /panier : centrée, liste + récapitulatif ---------- */
+.page-panier { max-width: 960px; margin: 0 auto; }
+.page-panier h1 { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.titre-compte { font-size: 1rem; font-weight: 400; }
+.page-panier .etat-vide { max-width: 480px; margin: 24px auto 0; }
+.panier-grille { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.panier-lignes { padding: 4px 20px; margin: 0; }
+.recapitulatif { position: sticky; top: 88px; margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.recapitulatif h2 { margin: 0 0 4px; font-size: 1.15rem; }
+.recap-total { padding-top: 12px; border-top: 1px solid var(--border); font-size: 1.15rem; }
+.lien-retour { text-align: center; font-size: 0.95rem; padding: 6px; }
+@media (max-width: 760px) {
+  .panier-grille { grid-template-columns: 1fr; }
+  .recapitulatif { position: static; }
+}
+
+/* ---------- Mini-panier : fenêtre modale centrée ---------- */
+body.modale-ouverte { overflow: hidden; }
+.modale-fond {
+  position: fixed; inset: 0; background: rgb(17 24 39 / 0.5); z-index: 50;
   animation: fondu 0.2s ease;
 }
-.tiroir {
-  position: fixed; top: 0; right: 0; height: 100dvh; width: min(420px, 100vw); z-index: 51;
-  background: #fff; box-shadow: -8px 0 24px rgb(0 0 0 / 0.15);
-  display: flex; flex-direction: column; animation: glisse 0.25s ease;
+.modale-panier {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 51;
+  width: min(520px, calc(100vw - 32px)); max-height: min(640px, calc(100dvh - 32px));
+  background: #fff; border-radius: 16px; box-shadow: 0 24px 48px rgb(0 0 0 / 0.2);
+  display: flex; flex-direction: column; overflow: hidden; animation: apparition 0.2s ease;
 }
-.tiroir-entete {
-  display: flex; align-items: center; justify-content: space-between;
+.modale-entete {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 16px 20px; border-bottom: 1px solid var(--border);
 }
-.tiroir-entete h2 { margin: 0; font-size: 1.15rem; }
-.tiroir-entete .confirmation { color: #047857; }
-.tiroir-lignes { list-style: none; margin: 0; padding: 8px 20px; overflow-y: auto; flex: 1; }
-.tiroir-lignes li { padding: 14px 0; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
-.tiroir-lignes li.mise-en-avant { background: #f0fdf4; margin: 0 -20px; padding: 14px 20px; }
-.ligne-infos { display: flex; flex-direction: column; gap: 2px; }
-.ligne-infos .muted { font-size: 0.85rem; }
-.ligne-actions { display: flex; align-items: center; gap: 12px; }
-.ligne-actions .sous-total { margin-left: auto; }
-.tiroir-pied { padding: 16px 20px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.modale-entete h2 { margin: 0; font-size: 1.15rem; }
+.modale-entete .confirmation { color: #047857; }
+.modale-entete button.icone { min-width: 40px; min-height: 40px; font-size: 1.1rem; }
+.modale-corps { padding: 0 20px; overflow-y: auto; flex: 1; overscroll-behavior: contain; }
+.modale-pied {
+  padding: 16px 20px; border-top: 1px solid var(--border); background: #f9fafb;
+  display: flex; flex-direction: column; gap: 12px;
+}
 .total-ligne { font-size: 1.1rem; }
+.modale-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.modale-actions button { padding: 12px; font-size: 1rem; }
+.modale-actions button:only-child { grid-column: 1 / -1; }
 .lien-detail { text-align: center; font-size: 0.9rem; }
-.tiroir-vide { padding: 32px 20px; text-align: center; }
-@keyframes glisse { from { transform: translateX(100%); } }
+@media (max-width: 480px) {
+  .modale-actions { grid-template-columns: 1fr; }
+  /* Sur mobile, l'action principale passe au-dessus (plus près du pouce, lue en premier) */
+  .modale-actions button:last-child { order: -1; }
+}
+@keyframes apparition { from { opacity: 0; transform: translate(-50%, -46%) scale(0.98); } }
 @keyframes fondu { from { opacity: 0; } }
+
+/* ---------- Paiement : payer maintenant ou plus tard ---------- */
+a.button.secondary { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
+a.button.secondary:hover { background: #eef2ff; }
+.choix-paiement { display: flex; gap: 10px; flex-wrap: wrap; }
+.choix-paiement > * { flex: 1 1 180px; padding: 12px; text-align: center; }
+.info { background: #eef2ff; color: #3730a3; padding: 10px 12px; border-radius: 6px; margin: 0 0 12px; }
+.succes { background: #ecfdf5; color: #065f46; padding: 10px 12px; border-radius: 6px; border: 1px solid #a7f3d0; }
+.carte-nouvelle { border-color: #6ee7b7; box-shadow: 0 0 0 3px #d1fae5; }
+.actions-commande { display: flex; gap: 8px; }

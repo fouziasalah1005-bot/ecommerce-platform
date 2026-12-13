@@ -1,5 +1,5 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService, messageErreur } from '../core/api.service';
 import { Commande } from '../core/models';
@@ -10,9 +10,15 @@ import { StatutBadge } from './statut';
   imports: [CurrencyPipe, DatePipe, RouterLink, StatutBadge],
   template: `
     <h1>Mes commandes</h1>
-    @if (erreur()) { <p class="error">{{ erreur() }}</p> }
+    <!-- Retour du choix « Payer plus tard » : on confirme que la commande est bien enregistrée -->
+    @if (nouvelle()) {
+      <p class="succes" role="status">
+        <span aria-hidden="true">✓</span> Commande n° {{ nouvelle() }} enregistrée. Vous pourrez la payer quand vous le souhaitez avec le bouton « Payer ».
+      </p>
+    }
+    @if (erreur()) { <p class="error" role="alert">{{ erreur() }}</p> }
     @for (c of commandes(); track c.id) {
-      <article class="card">
+      <article class="card" [class.carte-nouvelle]="+(nouvelle() ?? 0) === c.id">
         <div class="row">
           <h3>Commande n° {{ c.id }}</h3>
           <app-statut [statut]="c.statut" />
@@ -26,9 +32,10 @@ import { StatutBadge } from './statut';
         <div class="row">
           <strong>{{ c.montantTotal | currency: 'EUR' }}</strong>
           @if (c.statut === 'EN_ATTENTE_PAIEMENT') {
-            <span>
-              <button class="secondary" (click)="annuler(c)">Annuler</button>
-              <a class="button" [routerLink]="['/commandes', c.id, 'paiement']">Payer</a>
+            <span class="actions-commande">
+              <button type="button" class="secondary" (click)="annuler(c)">Annuler</button>
+              <a class="button" [routerLink]="['/commandes', c.id, 'paiement']"
+                 [attr.aria-label]="'Payer la commande n° ' + c.id">Payer</a>
             </span>
           }
         </div>
@@ -39,6 +46,9 @@ import { StatutBadge } from './statut';
   `,
 })
 export class CommandesPage implements OnInit {
+  /** Paramètre ?nouvelle=<id> posé par « Payer plus tard » (withComponentInputBinding). */
+  readonly nouvelle = input<string>();
+
   private readonly api = inject(ApiService);
   protected readonly commandes = signal<Commande[]>([]);
   protected readonly chargement = signal(true);

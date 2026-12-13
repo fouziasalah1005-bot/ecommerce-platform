@@ -31,6 +31,10 @@ import { StatutBadge } from './statut';
         @if (c.statut !== 'EN_ATTENTE_PAIEMENT') {
           <p>Cette commande est déjà <app-statut [statut]="c.statut" />.</p>
         } @else {
+          <!-- La commande est déjà enregistrée : le client choisit de la régler tout de suite ou plus tard -->
+          <p class="info" role="status">
+            Votre commande est enregistrée. Payez-la maintenant, ou plus tard depuis « Mes commandes ».
+          </p>
           <form (ngSubmit)="payer()">
             <label>Moyen de paiement
               <select name="moyen" [(ngModel)]="moyen">
@@ -44,7 +48,12 @@ import { StatutBadge } from './statut';
               </label>
               <p class="muted">Astuce : une carte se terminant par <code>0000</code> est refusée (simulation).</p>
             }
-            <button type="submit" [disabled]="enCours()">Payer {{ c.montantTotal | currency: 'EUR' }}</button>
+            <div class="choix-paiement">
+              <button type="submit" [disabled]="enCours()">
+                {{ enCours() ? 'Paiement en cours…' : 'Payer maintenant ' + (c.montantTotal | currency: 'EUR') }}
+              </button>
+              <a class="button secondary" routerLink="/commandes" [queryParams]="{ nouvelle: c.id }">Payer plus tard</a>
+            </div>
           </form>
         }
       </article>
