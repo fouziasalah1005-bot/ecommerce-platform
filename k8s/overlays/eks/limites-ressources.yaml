@@ -1,0 +1,41 @@
+# Budget mémoire du namespace ecommerce-test (cluster partagé).
+#
+# ResourceQuota : plafond sur la SOMME de tous les conteneurs du namespace.
+#   requests.memory = 2 Gi : mémoire réservée pour nos pods sur les nœuds (le scheduler la garantit) ;
+#   limits.memory   = 4 Gi : maximum que nos pods peuvent consommer ensemble lors des pics.
+#   Un pod qui ferait dépasser le quota est refusé à la création (événement "exceeded quota").
+#   Voir la consommation : kubectl -n ecommerce-test describe resourcequota memoire-namespace
+#
+# LimitRange : règles PAR conteneur.
+#   default / defaultRequest : valeurs appliquées à un conteneur qui n'en déclare pas
+#   (avec un quota, Kubernetes refuserait sinon le pod) ;
+#   max / min : bornes autorisées pour un seul conteneur.
+#
+# Répartition actuelle (requests / limits) :
+#   keycloak 512/1024, commande-service 256/512, paiement-service 256/512, kong 128/384,
+#   postgres 96/256, grafana 96/256, prometheus 96/320, loki 96/320, frontend 32/64,
+#   promtail 4 x 32/96  ->  total 1 696 Mi / 4 032 Mi
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: memoire-namespace
+spec:
+  hard:
+    requests.memory: 2Gi
+    limits.memory: 4Gi
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: limites-conteneurs
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        memory: 64Mi
+      default:
+        memory: 256Mi
+      min:
+        memory: 16Mi
+      max:
+        memory: 1Gi

@@ -5,6 +5,10 @@ metadata:
   name: grafana
 spec:
   replicas: 1
+  # Quota mémoire du namespace : l'ancien pod est arrêté AVANT de créer le nouveau (pas de double consommation)
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }
   selector:
     matchLabels:
       app: grafana
@@ -39,8 +43,8 @@ spec:
             httpGet: { path: /api/health, port: http }
             periodSeconds: 10
           resources:
-            requests: { cpu: 100m, memory: 128Mi }
-            limits: { memory: 512Mi }
+            requests: { cpu: 100m, memory: 96Mi }
+            limits: { memory: 256Mi }
       volumes:
         - name: datasources
           configMap:

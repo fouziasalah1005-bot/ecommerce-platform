@@ -13,6 +13,7 @@ namespace: ecommerce-test
 
 resources:
   - namespace.yaml
+  - limites-ressources.yaml
   - ../../base
   - ingress.yaml
 

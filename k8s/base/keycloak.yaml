@@ -9,6 +9,10 @@ metadata:
   name: keycloak
 spec:
   replicas: 1
+  # Quota mémoire du namespace : l'ancien pod est arrêté AVANT de créer le nouveau (pas de double consommation)
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }
   selector:
     matchLabels:
       app: keycloak
@@ -21,6 +25,9 @@ spec:
         - name: attendre-postgres
           image: postgres:17-alpine
           command: ["sh", "-c", "until pg_isready -h postgres -p 5432; do echo 'attente de postgres'; sleep 2; done"]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 32Mi }
       containers:
         - name: keycloak
           image: quay.io/keycloak/keycloak:26.2
@@ -66,8 +73,8 @@ spec:
             httpGet: { path: /health/live, port: management }
             periodSeconds: 20
           resources:
-            requests: { cpu: 250m, memory: 768Mi }
-            limits: { memory: 1536Mi }
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { memory: 1024Mi }
       volumes:
         - name: realm
           secret:

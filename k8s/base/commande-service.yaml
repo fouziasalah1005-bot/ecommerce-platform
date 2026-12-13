@@ -5,6 +5,10 @@ metadata:
   name: commande-service
 spec:
   replicas: 1
+  # Quota mémoire du namespace : l'ancien pod est arrêté AVANT de créer le nouveau (pas de double consommation)
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }
   selector:
     matchLabels:
       app: commande-service
@@ -17,6 +21,9 @@ spec:
         - name: attendre-postgres
           image: postgres:17-alpine
           command: ["sh", "-c", "until pg_isready -h postgres -p 5432; do echo 'attente de postgres'; sleep 2; done"]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 32Mi }
       containers:
         - name: commande-service
           image: ecommerce-commande-service
@@ -25,6 +32,9 @@ spec:
             - name: http
               containerPort: 8081
           env:
+            # Tas Java = 50 % de la limite mémoire du conteneur (256 Mi pour 512 Mi) ; le reste pour la JVM elle-même
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=50"
             - name: DB_URL
               value: jdbc:postgresql://postgres:5432/commandes_db
             - name: DB_USER
@@ -46,8 +56,8 @@ spec:
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 20
           resources:
-            requests: { cpu: 200m, memory: 384Mi }
-            limits: { memory: 768Mi }
+            requests: { cpu: 200m, memory: 256Mi }
+            limits: { memory: 512Mi }
 ---
 apiVersion: v1
 kind: Service
