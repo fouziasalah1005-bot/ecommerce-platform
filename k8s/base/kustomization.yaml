@@ -79,3 +79,5 @@ configMapGenerator:
     files:
       - ecommerce.json=../../monitoring/grafana/dashboards/ecommerce.json
       - ecommerce-logs.json=../../monitoring/grafana/dashboards/ecommerce-logs.json
+      - commandes-listes.json=../../monitoring/grafana/dashboards/commandes-listes.json
+      - requetes-http.json=../../monitoring/grafana/dashboards/requetes-http.json

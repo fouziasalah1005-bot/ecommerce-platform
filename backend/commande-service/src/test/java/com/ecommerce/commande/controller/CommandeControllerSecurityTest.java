@@ -6,6 +6,8 @@ import com.ecommerce.commande.security.CommandeSecurity;
 import com.ecommerce.commande.security.GatewayHeaders;
 import com.ecommerce.commande.security.SecurityConfig;
 import com.ecommerce.commande.service.CommandeService;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +23,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -28,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Vérifie l'authentification par en-têtes Kong et les règles @PreAuthorize de /api/commandes. */
 @WebMvcTest(CommandeController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, SimpleMeterRegistry.class})
 class CommandeControllerSecurityTest {
 
     private static final String COMMANDE_JSON = """
@@ -36,6 +39,9 @@ class CommandeControllerSecurityTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
 
     @MockitoBean
     private CommandeService commandeService;
@@ -106,6 +112,23 @@ class CommandeControllerSecurityTest {
     }
 
     // ---------- GET /api/commandes ----------
+
+    // ---------- métrique number_of_time_command_list ----------
+
+    @Test
+    void listeAccordee_incrementeLaMetrique_listeRefusee_non() throws Exception {
+        double avant = meterRegistry.counter("number.of.time.command.list").count();
+
+        mockMvc.perform(get("/api/commandes").with(utilisateur("admin", "ADMIN")))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/commandes").param("clientId", "client1").with(utilisateur("client1", "CLIENT")))
+                .andExpect(status().isOk());
+        // Refusée par @PreAuthorize : la méthode ne s'exécute pas, rien n'est compté
+        mockMvc.perform(get("/api/commandes").with(utilisateur("client1", "CLIENT")))
+                .andExpect(status().isForbidden());
+
+        assertThat(meterRegistry.counter("number.of.time.command.list").count()).isEqualTo(avant + 2);
+    }
 
     @Test
     void admin_listeToutesLesCommandes_200() throws Exception {

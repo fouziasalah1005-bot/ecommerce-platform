@@ -4,6 +4,8 @@ import com.ecommerce.commande.dto.request.CommandeRequest;
 import com.ecommerce.commande.dto.request.StatutCommandeRequest;
 import com.ecommerce.commande.dto.response.CommandeResponse;
 import com.ecommerce.commande.service.CommandeService;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -28,9 +30,15 @@ public class CommandeController {
     private static final String STATUT = "T(com.ecommerce.commande.entity.enums.StatutCommande)";
 
     private final CommandeService commandeService;
+    // Métrique : nombre de fois où la liste des commandes a été consultée (GET /api/commandes).
+    // Exposée par /actuator/prometheus sous le nom number_of_time_command_list_total, lue par Prometheus.
+    private final Counter nombreListesCommandes;
 
-    public CommandeController(CommandeService commandeService) {
+    public CommandeController(CommandeService commandeService, MeterRegistry meterRegistry) {
         this.commandeService = commandeService;
+        this.nombreListesCommandes = Counter.builder("number.of.time.command.list")
+                .description("Nombre de fois où la liste des commandes a été récupérée (GET /api/commandes)")
+                .register(meterRegistry);
     }
 
     // ADMIN : peut tout lister, avec ou sans filtre.
@@ -39,6 +47,8 @@ public class CommandeController {
     @GetMapping
     @PreAuthorize("hasRole('ADMIN') or (hasRole('CLIENT') and #clientId == authentication.name)")
     public List<CommandeResponse> rechercher(@RequestParam(required = false) String clientId) {
+        // Compté seulement si @PreAuthorize a accepté l'appel : une demande refusée (403) n'est pas une liste consultée.
+        nombreListesCommandes.increment();
         return commandeService.rechercher(clientId);
     }
 
