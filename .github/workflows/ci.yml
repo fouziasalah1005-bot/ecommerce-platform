@@ -84,9 +84,11 @@ jobs:
           cache: maven
           cache-dependency-path: backend/${{ matrix.service }}/pom.xml
 
-      # verify = compilation + tests unitaires + tests d'intégration (Docker est disponible sur le runner) + rapport JaCoCo
+      # verify = compilation + tests unitaires + tests d'intégration (Docker est disponible sur le runner) + rapport JaCoCo.
+      # On utilise le Maven déjà installé sur le runner : ./mvnw le téléchargerait à chaque fois, et ce téléchargement
+      # échoue par moments (wget: Failed to fetch apache-maven-…-bin.zip).
       - name: Tests unitaires et d'intégration
-        run: ./mvnw -B verify
+        run: mvn -B verify
 
       - name: Rapports de tests
         if: always()
@@ -101,7 +103,7 @@ jobs:
 
       - name: Analyse SonarQube
         if: env.SONAR_HOST_URL != '' && env.SONAR_TOKEN != ''
-        run: ./mvnw -B sonar:sonar -Dsonar.host.url="$SONAR_HOST_URL" -Dsonar.token="$SONAR_TOKEN" -Dsonar.qualitygate.wait=true
+        run: mvn -B sonar:sonar -Dsonar.host.url="$SONAR_HOST_URL" -Dsonar.token="$SONAR_TOKEN" -Dsonar.qualitygate.wait=true
 
       - name: SonarQube non configuré
         if: env.SONAR_HOST_URL == '' || env.SONAR_TOKEN == ''
