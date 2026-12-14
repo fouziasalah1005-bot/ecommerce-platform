@@ -12,3 +12,7 @@ k8s/overlays/eks/grafana-secrets.env
 # Caches des analyses SonarQube
 .sonar/
 .scannerwork/
+
+# Mot de passe de la base de SonarQube sur EKS (généré localement)
+k8s/sonarqube/sonar-secrets.env
+k8s/sonarqube/sonar-admin.env

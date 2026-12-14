@@ -1,0 +1,23 @@
+# Enveloppe mémoire du namespace : SonarQube (3 processus Java : web, moteur d'analyse, Elasticsearch) + Postgres
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: memoire-namespace
+spec:
+  hard:
+    requests.memory: 2Gi
+    limits.memory: 4Gi
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: limites-conteneurs
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        memory: 64Mi
+      default:
+        memory: 256Mi
+      max:
+        memory: 3Gi
