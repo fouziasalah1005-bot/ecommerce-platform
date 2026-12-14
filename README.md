@@ -152,6 +152,32 @@ Métriques métier (Micrometer, dans les `ServiceImpl`) : `ecommerce_commandes_c
 
 Configuration : `monitoring/prometheus/prometheus.yml`, `monitoring/grafana/provisioning/` (source de données), `monitoring/grafana/dashboards/ecommerce.json` (tableau de bord).
 
+## Tests et qualité
+
+```bash
+cd backend/commande-service        # idem paiement-service
+./mvnw test                        # tests unitaires (*Test.java)
+./mvnw verify                      # + tests d'intégration (*IT.java, vrai Postgres lancé par Testcontainers : Docker requis)
+                                   #   et couverture JaCoCo (target/site/jacoco/index.html)
+```
+
+SonarQube (docker compose) : http://localhost:9000, admin/admin au premier démarrage. Créer un jeton (My Account > Security), puis :
+
+```bash
+./mvnw verify sonar:sonar -Dsonar.host.url=http://localhost:9000 -Dsonar.token=<jeton>
+```
+
+## CI/CD (GitHub Actions, `.github/workflows/`)
+
+| Workflow | Quand | Étapes |
+|---|---|---|
+| `ci.yml` | push sur une branche de feature, pull request vers main | gitleaks (secrets dans les nouveaux commits) · tests unitaires et d'intégration des 2 services · build du front · analyse SonarQube avec barrière qualité |
+| `cd.yml` | merge (push) sur main, ou à la main (Run workflow) | la CI complète · images arm64 `sha-<commit>` poussées sur Docker Hub · `kubectl apply` sur EKS · attente du déploiement · vérification du site |
+
+À renseigner dans GitHub (Settings > Secrets and variables > Actions) :
+- secrets : `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `EKS_SECRETS_ENV` et `EKS_GRAFANA_SECRETS_ENV` (contenu des deux fichiers `*.env` de `k8s/overlays/eks`), `SONAR_TOKEN` ;
+- variable : `SONAR_HOST_URL` (sans elle, l'analyse Sonar est sautée avec un avertissement).
+
 ## Déploiement Kubernetes (`k8s/`)
 
 ```

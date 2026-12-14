@@ -18,6 +18,13 @@
 
     <properties>
         <java.version>21</java.version>
+        <!-- Qualité : couverture JaCoCo (tests unitaires + intégration) envoyée à SonarQube -->
+        <jacoco.version>0.8.13</jacoco.version>
+        <!-- 1.21.2 (fourni par Spring Boot 3.5.3) ne parle pas aux Docker récents (API minimale relevée) -->
+        <testcontainers.version>1.21.4</testcontainers.version>
+        <sonar.projectKey>ecommerce-commande-service</sonar.projectKey>
+        <sonar.projectName>ecommerce - commande-service</sonar.projectName>
+        <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
     </properties>
 
     <dependencies>
@@ -61,13 +68,66 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Tests d'intégration (*IT.java) : un vrai Postgres lancé dans Docker par Testcontainers -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
+        <pluginManagement>
+            <plugins>
+                <!-- Analyse SonarQube : ./mvnw verify sonar:sonar -Dsonar.host.url=... -Dsonar.token=... -->
+                <plugin>
+                    <groupId>org.sonarsource.scanner.maven</groupId>
+                    <artifactId>sonar-maven-plugin</artifactId>
+                    <version>5.1.0.4751</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <!-- Tests unitaires (*Test.java) : surefire, phase test.
+                 Tests d'intégration (*IT.java) : failsafe, phases integration-test et verify (./mvnw verify). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+            </plugin>
+            <!-- Couverture : l'agent JaCoCo suit les deux types de tests, le rapport XML est lu par Sonar -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>rapport</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
