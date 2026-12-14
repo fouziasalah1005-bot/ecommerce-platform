@@ -1,0 +1,130 @@
+# CD : à chaque merge (push) sur main, déploiement sur EKS.
+#
+#   1. ci          → les mêmes contrôles que la CI (gitleaks, tests unitaires et d'intégration, Sonar)
+#   2. images      → construction des images arm64 (nœuds Graviton) et push sur Docker Hub, tag sha-<commit>
+#   3. deploiement → kubectl apply de k8s/overlays/eks avec ces images, puis vérification du déploiement
+#
+# Secrets GitHub nécessaires (Settings > Secrets and variables > Actions) :
+#   DOCKERHUB_USERNAME, DOCKERHUB_TOKEN        → push des images
+#   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY   → accès au cluster EKS
+#   EKS_SECRETS_ENV, EKS_GRAFANA_SECRETS_ENV   → contenu des fichiers secrets.env et grafana-secrets.env (hors Git)
+name: CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Un seul déploiement à la fois ; un merge arrivé pendant un déploiement attend son tour
+concurrency:
+  group: deploiement-eks
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: eu-west-3
+  EKS_CLUSTER: eks-team-eks-business-analyst-formation-dev
+  NAMESPACE: ecommerce-test
+  IMAGE_PREFIX: fouziasalah/ecommerce-
+  URL_SITE: https://fouzia-ecommerce.check-consulting.net
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  images:
+    name: Image ${{ matrix.image }}
+    needs: ci
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - image: commande-service
+            contexte: backend/commande-service
+          - image: paiement-service
+            contexte: backend/paiement-service
+          - image: frontend
+            contexte: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Les Dockerfile compilent sur l'architecture du runner (--platform=$BUILDPLATFORM) et produisent une image arm64
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.contexte }}
+          platforms: linux/arm64
+          push: true
+          tags: ${{ env.IMAGE_PREFIX }}${{ matrix.image }}:sha-${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  deploiement:
+    name: Déploiement EKS
+    needs: images
+    runs-on: ubuntu-latest
+    environment:
+      name: eks
+      url: https://fouzia-ecommerce.check-consulting.net
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Connexion au cluster
+        run: |
+          aws eks update-kubeconfig --name "$EKS_CLUSTER" --region "$AWS_REGION"
+          kubectl config current-context
+          kubectl get namespace "$NAMESPACE"
+
+      # Fichiers ignorés par Git, recréés à partir des secrets GitHub (jamais affichés dans les logs)
+      - name: Fichiers de secrets
+        env:
+          EKS_SECRETS_ENV: ${{ secrets.EKS_SECRETS_ENV }}
+          EKS_GRAFANA_SECRETS_ENV: ${{ secrets.EKS_GRAFANA_SECRETS_ENV }}
+        run: |
+          printf '%s\n' "$EKS_SECRETS_ENV" > k8s/overlays/eks/secrets.env
+          printf '%s\n' "$EKS_GRAFANA_SECRETS_ENV" > k8s/overlays/eks/grafana-secrets.env
+
+      # Les images de ce commit remplacent les tags écrits dans kustomization.yaml (modification locale au runner)
+      - name: Images du commit
+        working-directory: k8s/overlays/eks
+        run: |
+          for image in commande-service paiement-service frontend; do
+            NOM="ecommerce-$image" TAG="sha-${GITHUB_SHA}" \
+              yq -i '(.images[] | select(.name == strenv(NOM))).newTag = strenv(TAG)' kustomization.yaml
+          done
+          yq '.images' kustomization.yaml
+
+      - name: Appliquer les manifestes
+        run: |
+          kubectl kustomize k8s/overlays/eks --load-restrictor LoadRestrictionsNone > manifestes.yaml
+          kubectl apply -f manifestes.yaml
+
+      - name: Attendre la fin du déploiement
+        run: |
+          for deploiement in commande-service paiement-service frontend; do
+            kubectl -n "$NAMESPACE" rollout status "deployment/$deploiement" --timeout=6m
+          done
+          kubectl -n "$NAMESPACE" get pods
+
+      - name: Vérification du site
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$URL_SITE/")" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$URL_SITE/api/commandes")" = 401
+          echo "Site 200, API protégée (401 sans jeton)"

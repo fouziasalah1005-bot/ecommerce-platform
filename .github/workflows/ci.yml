@@ -1,0 +1,146 @@
+# CI : contrôles automatiques du code, lancés sur chaque branche de feature et chaque pull request vers main.
+# La CD (cd.yml) appelle aussi ce workflow avant de déployer : rien n'arrive sur EKS sans avoir passé ces contrôles.
+#
+#   gitleaks  → aucun secret (mot de passe, clé, jeton) dans les nouveaux commits
+#   backend   → tests unitaires (*Test, surefire) + tests d'intégration (*IT, failsafe, vrai Postgres via Testcontainers)
+#               + couverture JaCoCo, puis analyse SonarQube avec attente de la barrière qualité
+#   frontend  → installation reproductible (npm ci), build de production, analyse SonarQube
+#
+# SonarQube : renseigner la variable SONAR_HOST_URL et le secret SONAR_TOKEN dans le dépôt GitHub.
+# Tant qu'ils sont absents, l'analyse est sautée avec un avertissement (le reste de la CI s'exécute).
+name: CI
+
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:
+    secrets:
+      SONAR_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+  SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+jobs:
+  gitleaks:
+    name: Secrets (gitleaks)
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # On analyse les commits apportés par la branche, la pull request ou le push sur main
+      - name: Commits à analyser
+        id: plage
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            plage="origin/${{ github.base_ref }}..HEAD"
+          elif [ "${{ github.ref_name }}" = "main" ]; then
+            avant="${{ github.event.before }}"
+            if [ -n "$avant" ] && git cat-file -e "$avant^{commit}" 2>/dev/null; then plage="$avant..HEAD"; else plage="HEAD~1..HEAD"; fi
+          else
+            plage="origin/main..HEAD"
+          fi
+          echo "Plage analysée : $plage"
+          echo "plage=$plage" >> "$GITHUB_OUTPUT"
+
+      - name: Installer gitleaks
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz -C /usr/local/bin gitleaks
+          gitleaks version
+
+      - name: Rechercher des secrets
+        run: gitleaks git . --log-opts="${{ steps.plage.outputs.plage }}" --redact --verbose --exit-code 1
+
+  backend:
+    name: Backend ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [commande-service, paiement-service]
+    defaults:
+      run:
+        working-directory: backend/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # historique complet : Sonar attribue chaque ligne à son auteur
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: backend/${{ matrix.service }}/pom.xml
+
+      # verify = compilation + tests unitaires + tests d'intégration (Docker est disponible sur le runner) + rapport JaCoCo.
+      # On utilise le Maven déjà installé sur le runner : ./mvnw le téléchargerait à chaque fois, et ce téléchargement
+      # échoue par moments (wget: Failed to fetch apache-maven-…-bin.zip).
+      - name: Tests unitaires et d'intégration
+        run: mvn -B verify
+
+      - name: Rapports de tests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapports-tests-${{ matrix.service }}
+          path: |
+            backend/${{ matrix.service }}/target/surefire-reports/
+            backend/${{ matrix.service }}/target/failsafe-reports/
+            backend/${{ matrix.service }}/target/site/jacoco/
+          if-no-files-found: ignore
+
+      - name: Analyse SonarQube
+        if: env.SONAR_HOST_URL != '' && env.SONAR_TOKEN != ''
+        run: mvn -B sonar:sonar -Dsonar.host.url="$SONAR_HOST_URL" -Dsonar.token="$SONAR_TOKEN" -Dsonar.qualitygate.wait=true
+
+      - name: SonarQube non configuré
+        if: env.SONAR_HOST_URL == '' || env.SONAR_TOKEN == ''
+        run: |
+          echo "::warning::Analyse SonarQube sautée pour ${{ matrix.service }} : variable SONAR_HOST_URL ou secret SONAR_TOKEN absent"
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Installation des dépendances
+        run: npm ci
+
+      - name: Build de production
+        run: npx ng build --configuration production
+
+      - name: Analyse SonarQube
+        if: env.SONAR_HOST_URL != '' && env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v5
+        with:
+          projectBaseDir: frontend
+          args: -Dsonar.qualitygate.wait=true
+
+      - name: SonarQube non configuré
+        if: env.SONAR_HOST_URL == '' || env.SONAR_TOKEN == ''
+        run: |
+          echo "::warning::Analyse SonarQube sautée pour le frontend : variable SONAR_HOST_URL ou secret SONAR_TOKEN absent"

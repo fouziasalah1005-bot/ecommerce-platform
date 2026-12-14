@@ -35,7 +35,7 @@ public class SecurityConfig {
                 // Ici, l'identité arrive dans des en-têtes posés par Kong à partir d'un jeton Bearer, jamais d'un cookie :
                 // la protection est inutile.
                 // On désactive aussi les modes de connexion intégrés (basic, formulaire, logout) : c'est le rôle de Keycloak.
-                .csrf(AbstractHttpConfigurer::disable)
+                .csrf(AbstractHttpConfigurer::disable) // NOSONAR java:S4502 : API sans état, aucun cookie (voir ci-dessus)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)

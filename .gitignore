@@ -8,3 +8,7 @@ dist/
 # Mots de passe du déploiement EKS (générés localement)
 k8s/overlays/eks/secrets.env
 k8s/overlays/eks/grafana-secrets.env
+
+# Caches des analyses SonarQube
+.sonar/
+.scannerwork/

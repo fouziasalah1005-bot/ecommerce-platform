@@ -183,8 +183,32 @@ services:
     depends_on:
       - loki
 
+  # Qualité du code : SonarQube (Community Build) sur http://localhost:9000, compte admin/admin au premier démarrage.
+  # Il reçoit les analyses de la pipeline (./mvnw verify sonar:sonar) : bugs, vulnérabilités, code smells, couverture.
+  # Base "sonar" dans le Postgres du projet (créée par postgres/init.sql). Prévoir ~1,5 Go de mémoire.
+  sonarqube:
+    image: sonarqube:26.12.0.136340-community
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://postgres:5432/sonar
+      SONAR_JDBC_USERNAME: ecommerce
+      SONAR_JDBC_PASSWORD: ecommerce
+      # Docker Desktop ne règle pas vm.max_map_count pour Elasticsearch : vérifications désactivées (usage local)
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+    volumes:
+      - sonar-data:/opt/sonarqube/data
+      - sonar-extensions:/opt/sonarqube/extensions
+      - sonar-logs:/opt/sonarqube/logs
+    ports:
+      - "9000:9000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   pgdata:
   prometheus-data:
   grafana-data:
   loki-data:
+  sonar-data:
+  sonar-extensions:
+  sonar-logs:
