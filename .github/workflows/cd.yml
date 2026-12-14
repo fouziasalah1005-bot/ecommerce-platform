@@ -1,7 +1,7 @@
 # CD : à chaque merge (push) sur main, déploiement sur EKS.
 #
 #   1. ci          → les mêmes contrôles que la CI (gitleaks, tests unitaires et d'intégration, Sonar)
-#   2. images      → construction des images arm64 (nœuds Graviton) et push sur Docker Hub, tag sha-<commit>
+#   2. images      → buildx multi-architecture (amd64 + arm64) et push sur Docker Hub, tag sha-<commit>
 #   3. deploiement → kubectl apply de k8s/overlays/eks avec ces images, puis vérification du déploiement
 #
 # Secrets GitHub nécessaires (Settings > Secrets and variables > Actions) :
@@ -52,6 +52,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Buildx multi-architecture : une seule image (un seul tag) qui contient une variante amd64 et une variante arm64.
+      # Docker choisit automatiquement la bonne : arm64 sur les nœuds Graviton d'EKS, amd64 sur un PC Intel/AMD.
+      # QEMU émule le processeur ARM sur cette machine Intel pour construire la variante arm64.
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
@@ -60,11 +63,10 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Les Dockerfile compilent sur l'architecture du runner (--platform=$BUILDPLATFORM) et produisent une image arm64
       - uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.contexte }}
-          platforms: linux/arm64
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ env.IMAGE_PREFIX }}${{ matrix.image }}:sha-${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.image }}
