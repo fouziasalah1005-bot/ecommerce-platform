@@ -172,7 +172,7 @@ SonarQube (docker compose) : http://localhost:9000, admin/admin au premier déma
 | Workflow | Quand | Étapes |
 |---|---|---|
 | `ci.yml` | push sur une branche de feature, pull request vers main | gitleaks (secrets dans les nouveaux commits) · tests unitaires et d'intégration des 2 services · build du front · analyse SonarQube avec barrière qualité |
-| `cd.yml` | merge (push) sur main, ou à la main (Run workflow) | la CI complète · images arm64 `sha-<commit>` poussées sur Docker Hub · `kubectl apply` sur EKS · attente du déploiement · vérification du site |
+| `cd.yml` | merge (push) sur main, ou à la main (Run workflow) | images multi-architecture (amd64 + arm64) `sha-<commit>` poussées sur Docker Hub · `kubectl apply` sur EKS · attente du déploiement · vérification du site |
 
 À renseigner dans GitHub (Settings > Secrets and variables > Actions) :
 - secrets : `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `EKS_SECRETS_ENV` et `EKS_GRAFANA_SECRETS_ENV` (contenu des deux fichiers `*.env` de `k8s/overlays/eks`), `SONAR_TOKEN` ;

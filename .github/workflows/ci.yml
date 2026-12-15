@@ -1,5 +1,4 @@
 # CI : contrôles automatiques du code, lancés sur chaque branche de feature et chaque pull request vers main.
-# La CD (cd.yml) appelle aussi ce workflow avant de déployer : rien n'arrive sur EKS sans avoir passé ces contrôles.
 #
 # Ordre (needs) : gitleaks d'abord ; backend et frontend ne démarrent que s'il est vert (sinon : skipped).
 # Dans un job, les étapes s'enchaînent aussi : si les tests échouent, l'analyse Sonar ne se lance pas.
@@ -18,10 +17,6 @@ on:
     branches-ignore: [main]
   pull_request:
     branches: [main]
-  workflow_call:
-    secrets:
-      SONAR_TOKEN:
-        required: false
 
 permissions:
   contents: read
