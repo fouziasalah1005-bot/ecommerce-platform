@@ -127,6 +127,27 @@
                             <goal>report</goal>
                         </goals>
                     </execution>
+                    <!-- CI : les tests unitaires et d'intégration tournent dans deux jobs séparés, chacun produit son
+                         jacoco.exec. Le job Sonar les dépose dans target/couverture/ et les fusionne :
+                         mvn jacoco:merge@fusion jacoco:report  (aucune phase : lancé uniquement à la demande) -->
+                    <execution>
+                        <id>fusion</id>
+                        <phase>none</phase>
+                        <goals>
+                            <goal>merge</goal>
+                        </goals>
+                        <configuration>
+                            <fileSets>
+                                <fileSet>
+                                    <directory>${project.build.directory}/couverture</directory>
+                                    <includes>
+                                        <include>**/*.exec</include>
+                                    </includes>
+                                </fileSet>
+                            </fileSets>
+                            <destFile>${project.build.directory}/jacoco.exec</destFile>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
         </plugins>
