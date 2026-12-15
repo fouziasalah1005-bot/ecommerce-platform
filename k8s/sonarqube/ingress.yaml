@@ -1,0 +1,24 @@
+# Même adresse que l'application, chemin /sonar. Traefik regroupe les Ingress des deux namespaces.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sonarqube
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - fouzia-ecommerce.check-consulting.net
+      secretName: fouzia-sonar-tls
+  rules:
+    - host: fouzia-ecommerce.check-consulting.net
+      http:
+        paths:
+          - path: /sonar
+            pathType: Prefix
+            backend:
+              service:
+                name: sonarqube
+                port:
+                  name: http
