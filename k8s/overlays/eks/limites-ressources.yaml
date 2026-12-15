@@ -2,7 +2,7 @@
 #
 # ResourceQuota : plafond sur la SOMME de tous les conteneurs du namespace.
 #   requests.memory = 2 Gi : mémoire réservée pour nos pods sur les nœuds (le scheduler la garantit) ;
-#   limits.memory   = 4 Gi : maximum que nos pods peuvent consommer ensemble lors des pics.
+#   limits.memory   = 7 Gi : maximum que nos pods peuvent consommer ensemble lors des pics.
 #   Un pod qui ferait dépasser le quota est refusé à la création (événement "exceeded quota").
 #   Voir la consommation : kubectl -n ecommerce-test describe resourcequota memoire-namespace
 #
@@ -14,7 +14,7 @@
 # Répartition actuelle (requests / limits) :
 #   keycloak 512/1024, commande-service 256/512, paiement-service 256/512, kong 128/384,
 #   postgres 96/256, grafana 96/256, prometheus 96/320, loki 96/320, frontend 32/64,
-#   promtail 4 x 32/96  ->  total 1 696 Mi / 4 032 Mi
+#   promtail 4 x 32/96, sonarqube 300/2560  ->  total 1 996 Mi / 6 592 Mi
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -22,7 +22,8 @@ metadata:
 spec:
   hard:
     requests.memory: 2Gi
-    limits.memory: 4Gi
+    # Plafond (pas de réservation) : marge pour SonarQube, dont la mémoire réelle dépasse largement sa réservation
+    limits.memory: 7Gi
 ---
 apiVersion: v1
 kind: LimitRange
@@ -38,4 +39,4 @@ spec:
       min:
         memory: 16Mi
       max:
-        memory: 1Gi
+        memory: 3Gi

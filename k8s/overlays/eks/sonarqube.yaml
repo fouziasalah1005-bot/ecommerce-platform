@@ -1,4 +1,8 @@
-# SonarQube Community Build, même version qu'en local (docker-compose.yml), servi sous /sonar.
+# SonarQube Community Build (même version qu'en local), dans le namespace de l'application, servi sous /sonar.
+# Il reçoit les analyses de la CI (GitHub Actions) : https://fouzia-ecommerce.check-consulting.net/sonar
+#
+# Quota du namespace (2 Gi en requests) : Sonar ne réserve que ~300 Mi et ses 3 processus Java sont bridés.
+# Base : "sonar" dans le Postgres de l'application (créée par postgres/init.sql sur une base neuve).
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -19,7 +23,7 @@ spec:
       initContainers:
         - name: attendre-postgres
           image: postgres:17-alpine
-          command: ["sh", "-c", "until pg_isready -h sonar-postgres -U sonar; do sleep 2; done"]
+          command: ["sh", "-c", "until pg_isready -h postgres -p 5432; do echo 'attente de postgres'; sleep 2; done"]
           resources:
             requests: { cpu: 10m, memory: 16Mi }
             limits: { memory: 32Mi }
@@ -31,14 +35,21 @@ spec:
               containerPort: 9000
           env:
             - name: SONAR_JDBC_URL
-              value: jdbc:postgresql://sonar-postgres:5432/sonar
+              value: jdbc:postgresql://postgres:5432/sonar
             - name: SONAR_JDBC_USERNAME
-              value: sonar
+              valueFrom: { secretKeyRef: { name: postgres-credentials, key: POSTGRES_USER } }
             - name: SONAR_JDBC_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: sonar-db
-                  key: SONAR_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: postgres-credentials, key: POSTGRES_PASSWORD } }
+            # Peu de connexions : le Postgres est partagé avec Keycloak et les micro-services (100 connexions max)
+            - name: SONAR_JDBC_MAXACTIVE
+              value: "10"
+            # Mémoire Java réduite pour tenir dans le quota (web, moteur d'analyse, Elasticsearch)
+            - name: SONAR_WEB_JAVAOPTS
+              value: "-Xmx384m -Xms128m"
+            - name: SONAR_CE_JAVAOPTS
+              value: "-Xmx384m -Xms128m"
+            - name: SONAR_SEARCH_JAVAOPTS
+              value: "-Xmx512m -Xms512m"
             # Sous-chemin de l'Ingress : https://fouzia-ecommerce.check-consulting.net/sonar
             - name: SONAR_WEB_CONTEXT
               value: /sonar
@@ -57,25 +68,19 @@ spec:
               mountPath: /opt/sonarqube/temp
           # Démarrage lent (3 processus Java) : jusqu'à 10 min avant d'être déclaré en échec
           startupProbe:
-            httpGet:
-              path: /sonar/api/system/status
-              port: http
+            httpGet: { path: /sonar/api/system/status, port: http }
             periodSeconds: 10
             failureThreshold: 60
           readinessProbe:
-            httpGet:
-              path: /sonar/api/system/status
-              port: http
+            httpGet: { path: /sonar/api/system/status, port: http }
             periodSeconds: 15
           livenessProbe:
-            httpGet:
-              path: /sonar/api/system/status
-              port: http
+            httpGet: { path: /sonar/api/system/status, port: http }
             periodSeconds: 30
             failureThreshold: 5
           resources:
-            requests: { cpu: 200m, memory: 1536Mi }
-            limits: { memory: 3Gi }
+            requests: { cpu: 100m, memory: 300Mi }
+            limits: { memory: 2560Mi }
       volumes:
         - name: logs
           emptyDir: {}

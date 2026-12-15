@@ -5,6 +5,7 @@
 #   /api      -> Kong (vérification du JWT, rate limiting, puis micro-services)
 #   /auth     -> Keycloak (KC_HTTP_RELATIVE_PATH=/auth)
 #   /grafana  -> Grafana (GF_SERVER_SERVE_FROM_SUB_PATH)
+#   /sonar    -> SonarQube (SONAR_WEB_CONTEXT)
 #
 # Même origine pour le front, l'API et Keycloak : pas de requête cross-origin depuis le navigateur.
 apiVersion: networking.k8s.io/v1
@@ -35,6 +36,13 @@ spec:
             backend:
               service:
                 name: keycloak
+                port:
+                  name: http
+          - path: /sonar
+            pathType: Prefix
+            backend:
+              service:
+                name: sonarqube
                 port:
                   name: http
           - path: /grafana
