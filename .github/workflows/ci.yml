@@ -1,6 +1,9 @@
 # CI : contrôles automatiques du code, lancés sur chaque branche de feature et chaque pull request vers main.
 # La CD (cd.yml) appelle aussi ce workflow avant de déployer : rien n'arrive sur EKS sans avoir passé ces contrôles.
 #
+# Ordre (needs) : gitleaks d'abord ; backend et frontend ne démarrent que s'il est vert (sinon : skipped).
+# Dans un job, les étapes s'enchaînent aussi : si les tests échouent, l'analyse Sonar ne se lance pas.
+#
 #   gitleaks  → aucun secret (mot de passe, clé, jeton) dans les nouveaux commits
 #   backend   → tests unitaires (*Test, surefire) + tests d'intégration (*IT, failsafe, vrai Postgres via Testcontainers)
 #               + couverture JaCoCo, puis analyse SonarQube avec attente de la barrière qualité
@@ -64,6 +67,7 @@ jobs:
 
   backend:
     name: Backend ${{ matrix.service }}
+    needs: gitleaks
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -101,9 +105,12 @@ jobs:
             backend/${{ matrix.service }}/target/site/jacoco/
           if-no-files-found: ignore
 
+      # Nom complet du plugin : avec le raccourci "sonar:sonar", Maven télécharge la description de tous les plugins
+      # standard pour trouver le bon, ce qui peut durer très longtemps quand Maven Central répond 429.
       - name: Analyse SonarQube
         if: env.SONAR_HOST_URL != '' && env.SONAR_TOKEN != ''
-        run: mvn -B sonar:sonar -Dsonar.host.url="$SONAR_HOST_URL" -Dsonar.token="$SONAR_TOKEN" -Dsonar.qualitygate.wait=true
+        timeout-minutes: 15
+        run: mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.host.url="$SONAR_HOST_URL" -Dsonar.token="$SONAR_TOKEN" -Dsonar.qualitygate.wait=true
 
       - name: SonarQube non configuré
         if: env.SONAR_HOST_URL == '' || env.SONAR_TOKEN == ''
@@ -112,6 +119,7 @@ jobs:
 
   frontend:
     name: Frontend
+    needs: gitleaks
     runs-on: ubuntu-latest
     defaults:
       run:
