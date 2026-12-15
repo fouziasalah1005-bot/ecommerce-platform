@@ -65,9 +65,19 @@ spec:
           livenessProbe:
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 20
+          # Configuration Spring Boot lue dans la ConfigMap paiement-service-config (voir k8s/base/kustomization.yaml) :
+          # ./config/application.yml est chargé par Spring Boot et l'emporte sur celui du jar.
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
           resources:
             requests: { cpu: 200m, memory: 256Mi }
             limits: { memory: 512Mi }
+      volumes:
+        - name: config
+          configMap:
+            name: paiement-service-config
 ---
 apiVersion: v1
 kind: Service

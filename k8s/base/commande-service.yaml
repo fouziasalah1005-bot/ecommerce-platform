@@ -44,6 +44,8 @@ spec:
             # Secret partagé avec Kong (en-tête X-Gateway-Secret)
             - name: GATEWAY_SHARED_SECRET
               valueFrom: { secretKeyRef: { name: gateway-secret, key: GATEWAY_SHARED_SECRET } }
+            - name: JUBA
+              valueFrom: { secretKeyRef: { name: fouzia-secret, key: devops } }
           # Sondes Spring Boot (activées automatiquement sur Kubernetes, publiques dans SecurityConfig)
           startupProbe:
             httpGet: { path: /actuator/health/liveness, port: http }
@@ -55,9 +57,19 @@ spec:
           livenessProbe:
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 20
+          # Configuration Spring Boot lue dans la ConfigMap commande-service-config (voir k8s/base/kustomization.yaml) :
+          # ./config/application.yml est chargé par Spring Boot et l'emporte sur celui du jar.
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
           resources:
             requests: { cpu: 200m, memory: 256Mi }
             limits: { memory: 512Mi }
+      volumes:
+        - name: config
+          configMap:
+            name: commande-service-config
 ---
 apiVersion: v1
 kind: Service

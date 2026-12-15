@@ -53,6 +53,22 @@ secretGenerator:
       - realm-ecommerce.json=../../keycloak/import/realm-ecommerce.json
 
 configMapGenerator:
+  # Configuration Spring Boot des micro-services : le application.yml du dépôt devient une ConfigMap montée
+  # dans le pod (/app/config/application.yml), qui l'emporte sur celui du jar.
+  # Nom fixe (sans suffixe) pour la retrouver facilement. Modification rapide sur le cluster :
+  #   kubectl -n ecommerce-test edit configmap commande-service-config     (ou Freelens > Config Maps)
+  #   kubectl -n ecommerce-test rollout restart deployment/commande-service
+  # Git reste la référence : la CD réapplique ce fichier à chaque merge, il faut donc y reporter les changements.
+  - name: commande-service-config
+    files:
+      - application.yml=../../backend/commande-service/src/main/resources/application.yml
+    options:
+      disableNameSuffixHash: true
+  - name: paiement-service-config
+    files:
+      - application.yml=../../backend/paiement-service/src/main/resources/application.yml
+    options:
+      disableNameSuffixHash: true
   - name: postgres-init
     files:
       - init.sql=../../postgres/init.sql
