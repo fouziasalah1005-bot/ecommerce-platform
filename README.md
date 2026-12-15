@@ -171,7 +171,7 @@ SonarQube (docker compose) : http://localhost:9000, admin/admin au premier déma
 
 | Workflow | Quand | Étapes |
 |---|---|---|
-| `ci.yml` | push sur une branche de feature, pull request vers main | gitleaks (secrets dans les nouveaux commits) · tests unitaires et d'intégration des 2 services · build du front · analyse SonarQube avec barrière qualité |
+| `ci.yml` | push sur une branche de feature, pull request vers main | gitleaks (secrets dans les nouveaux commits) → tests unitaires → tests d'intégration → analyse SonarQube (couverture fusionnée, barrière qualité), pour chacun des 2 services · en parallèle : build et analyse SonarQube du front |
 | `cd.yml` | merge (push) sur main, ou à la main (Run workflow) | images multi-architecture (amd64 + arm64) `sha-<commit>` poussées sur Docker Hub · `kubectl apply` sur EKS · attente du déploiement · vérification du site |
 
 À renseigner dans GitHub (Settings > Secrets and variables > Actions) :
