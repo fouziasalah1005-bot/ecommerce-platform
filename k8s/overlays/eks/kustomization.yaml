@@ -16,6 +16,7 @@ resources:
   - limites-ressources.yaml
   - ../../base
   - ingress.yaml
+  - sonarqube.yaml
 
 images:
   - name: ecommerce-commande-service
